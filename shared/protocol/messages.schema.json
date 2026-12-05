@@ -1,0 +1,473 @@
+{
+  "$defs": {
+    "ActionRunPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "title": "Action",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "title": "ActionRunPayload",
+      "type": "object"
+    },
+    "AddComponentOp": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "add_component",
+          "title": "Op",
+          "type": "string"
+        },
+        "page_id": {
+          "title": "Page Id",
+          "type": "string"
+        },
+        "component": {
+          "$ref": "#/$defs/Component"
+        },
+        "index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Index"
+        }
+      },
+      "required": [
+        "op",
+        "page_id",
+        "component"
+      ],
+      "title": "AddComponentOp",
+      "type": "object"
+    },
+    "AddPageOp": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "add_page",
+          "title": "Op",
+          "type": "string"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        }
+      },
+      "required": [
+        "op",
+        "page"
+      ],
+      "title": "AddPageOp",
+      "type": "object"
+    },
+    "Component": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "button",
+            "widget"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "widget": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Widget"
+        },
+        "label": {
+          "default": "",
+          "maxLength": 40,
+          "title": "Label",
+          "type": "string"
+        },
+        "icon": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Icon"
+        },
+        "size": {
+          "$ref": "#/$defs/Size"
+        },
+        "action": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Action"
+        },
+        "confirm": {
+          "default": false,
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "config": {
+          "additionalProperties": true,
+          "title": "Config",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "title": "Component",
+      "type": "object"
+    },
+    "EditPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "base_version": {
+          "title": "Base Version",
+          "type": "integer"
+        },
+        "ops": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "add_component": "#/$defs/AddComponentOp",
+                "add_page": "#/$defs/AddPageOp",
+                "move_component": "#/$defs/MoveComponentOp",
+                "remove_component": "#/$defs/RemoveComponentOp",
+                "remove_page": "#/$defs/RemovePageOp",
+                "update_component": "#/$defs/UpdateComponentOp"
+              },
+              "propertyName": "op"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/AddComponentOp"
+              },
+              {
+                "$ref": "#/$defs/UpdateComponentOp"
+              },
+              {
+                "$ref": "#/$defs/MoveComponentOp"
+              },
+              {
+                "$ref": "#/$defs/RemoveComponentOp"
+              },
+              {
+                "$ref": "#/$defs/AddPageOp"
+              },
+              {
+                "$ref": "#/$defs/RemovePageOp"
+              }
+            ]
+          },
+          "title": "Ops",
+          "type": "array"
+        }
+      },
+      "required": [
+        "base_version",
+        "ops"
+      ],
+      "title": "EditPayload",
+      "type": "object"
+    },
+    "Envelope": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "title": "V",
+          "type": "integer"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Id"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        },
+        "payload": {
+          "additionalProperties": true,
+          "title": "Payload",
+          "type": "object"
+        }
+      },
+      "required": [
+        "v",
+        "type"
+      ],
+      "title": "Envelope",
+      "type": "object"
+    },
+    "HelloPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "token": {
+          "title": "Token",
+          "type": "string"
+        },
+        "device_name": {
+          "default": "device",
+          "title": "Device Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "token"
+      ],
+      "title": "HelloPayload",
+      "type": "object"
+    },
+    "MoveComponentOp": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "move_component",
+          "title": "Op",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "page_id": {
+          "title": "Page Id",
+          "type": "string"
+        },
+        "index": {
+          "title": "Index",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "op",
+        "id",
+        "page_id",
+        "index"
+      ],
+      "title": "MoveComponentOp",
+      "type": "object"
+    },
+    "Page": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "components": {
+          "items": {
+            "$ref": "#/$defs/Component"
+          },
+          "title": "Components",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "Page",
+      "type": "object"
+    },
+    "PairPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "device_name": {
+          "default": "device",
+          "title": "Device Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "title": "PairPayload",
+      "type": "object"
+    },
+    "RemoveComponentOp": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "remove_component",
+          "title": "Op",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "id"
+      ],
+      "title": "RemoveComponentOp",
+      "type": "object"
+    },
+    "RemovePageOp": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "remove_page",
+          "title": "Op",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "id"
+      ],
+      "title": "RemovePageOp",
+      "type": "object"
+    },
+    "Size": {
+      "additionalProperties": false,
+      "properties": {
+        "w": {
+          "maximum": 6,
+          "minimum": 1,
+          "title": "W",
+          "type": "integer"
+        },
+        "h": {
+          "maximum": 6,
+          "minimum": 1,
+          "title": "H",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "w",
+        "h"
+      ],
+      "title": "Size",
+      "type": "object"
+    },
+    "UpdateComponentOp": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "update_component",
+          "title": "Op",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "fields": {
+          "additionalProperties": true,
+          "title": "Fields",
+          "type": "object"
+        }
+      },
+      "required": [
+        "op",
+        "id",
+        "fields"
+      ],
+      "title": "UpdateComponentOp",
+      "type": "object"
+    },
+    "WidgetInputPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "widget": {
+          "title": "Widget",
+          "type": "string"
+        },
+        "data": {
+          "additionalProperties": true,
+          "title": "Data",
+          "type": "object"
+        }
+      },
+      "required": [
+        "widget",
+        "data"
+      ],
+      "title": "WidgetInputPayload",
+      "type": "object"
+    },
+    "WidgetSubscribePayload": {
+      "additionalProperties": false,
+      "properties": {
+        "widget": {
+          "title": "Widget",
+          "type": "string"
+        }
+      },
+      "required": [
+        "widget"
+      ],
+      "title": "WidgetSubscribePayload",
+      "type": "object"
+    },
+    "WidgetUnsubscribePayload": {
+      "additionalProperties": false,
+      "properties": {
+        "widget": {
+          "title": "Widget",
+          "type": "string"
+        }
+      },
+      "required": [
+        "widget"
+      ],
+      "title": "WidgetUnsubscribePayload",
+      "type": "object"
+    }
+  },
+  "title": "Feltdeck protocol messages",
+  "description": "Envelope and client/server message payloads.",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

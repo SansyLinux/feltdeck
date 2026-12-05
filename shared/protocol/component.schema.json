@@ -1,0 +1,337 @@
+{
+  "$defs": {
+    "AddComponentOp": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "add_component",
+          "title": "Op",
+          "type": "string"
+        },
+        "page_id": {
+          "title": "Page Id",
+          "type": "string"
+        },
+        "component": {
+          "$ref": "#/$defs/Component"
+        },
+        "index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Index"
+        }
+      },
+      "required": [
+        "op",
+        "page_id",
+        "component"
+      ],
+      "title": "AddComponentOp",
+      "type": "object"
+    },
+    "AddPageOp": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "add_page",
+          "title": "Op",
+          "type": "string"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        }
+      },
+      "required": [
+        "op",
+        "page"
+      ],
+      "title": "AddPageOp",
+      "type": "object"
+    },
+    "Component": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "button",
+            "widget"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "widget": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Widget"
+        },
+        "label": {
+          "default": "",
+          "maxLength": 40,
+          "title": "Label",
+          "type": "string"
+        },
+        "icon": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Icon"
+        },
+        "size": {
+          "$ref": "#/$defs/Size"
+        },
+        "action": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Action"
+        },
+        "confirm": {
+          "default": false,
+          "title": "Confirm",
+          "type": "boolean"
+        },
+        "config": {
+          "additionalProperties": true,
+          "title": "Config",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "title": "Component",
+      "type": "object"
+    },
+    "EditPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "base_version": {
+          "title": "Base Version",
+          "type": "integer"
+        },
+        "ops": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "add_component": "#/$defs/AddComponentOp",
+                "add_page": "#/$defs/AddPageOp",
+                "move_component": "#/$defs/MoveComponentOp",
+                "remove_component": "#/$defs/RemoveComponentOp",
+                "remove_page": "#/$defs/RemovePageOp",
+                "update_component": "#/$defs/UpdateComponentOp"
+              },
+              "propertyName": "op"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/AddComponentOp"
+              },
+              {
+                "$ref": "#/$defs/UpdateComponentOp"
+              },
+              {
+                "$ref": "#/$defs/MoveComponentOp"
+              },
+              {
+                "$ref": "#/$defs/RemoveComponentOp"
+              },
+              {
+                "$ref": "#/$defs/AddPageOp"
+              },
+              {
+                "$ref": "#/$defs/RemovePageOp"
+              }
+            ]
+          },
+          "title": "Ops",
+          "type": "array"
+        }
+      },
+      "required": [
+        "base_version",
+        "ops"
+      ],
+      "title": "EditPayload",
+      "type": "object"
+    },
+    "MoveComponentOp": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "move_component",
+          "title": "Op",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "page_id": {
+          "title": "Page Id",
+          "type": "string"
+        },
+        "index": {
+          "title": "Index",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "op",
+        "id",
+        "page_id",
+        "index"
+      ],
+      "title": "MoveComponentOp",
+      "type": "object"
+    },
+    "Page": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "components": {
+          "items": {
+            "$ref": "#/$defs/Component"
+          },
+          "title": "Components",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "Page",
+      "type": "object"
+    },
+    "RemoveComponentOp": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "remove_component",
+          "title": "Op",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "id"
+      ],
+      "title": "RemoveComponentOp",
+      "type": "object"
+    },
+    "RemovePageOp": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "remove_page",
+          "title": "Op",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "id"
+      ],
+      "title": "RemovePageOp",
+      "type": "object"
+    },
+    "Size": {
+      "additionalProperties": false,
+      "properties": {
+        "w": {
+          "maximum": 6,
+          "minimum": 1,
+          "title": "W",
+          "type": "integer"
+        },
+        "h": {
+          "maximum": 6,
+          "minimum": 1,
+          "title": "H",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "w",
+        "h"
+      ],
+      "title": "Size",
+      "type": "object"
+    },
+    "UpdateComponentOp": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "update_component",
+          "title": "Op",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "fields": {
+          "additionalProperties": true,
+          "title": "Fields",
+          "type": "object"
+        }
+      },
+      "required": [
+        "op",
+        "id",
+        "fields"
+      ],
+      "title": "UpdateComponentOp",
+      "type": "object"
+    }
+  },
+  "title": "Feltdeck layout components and edits",
+  "description": "Layout entities and edit operations.",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}
