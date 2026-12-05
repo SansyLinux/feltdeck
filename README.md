@@ -1,3 +1,4 @@
+# WORK IN PROGGRES!!!!!!!!!!!!!
 # Feltdeck (stage 1: server)
 
 Personal Android "Stream Deck" backed by a Python WebSocket server on a Linux desktop.
