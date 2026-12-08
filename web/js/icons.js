@@ -42,6 +42,7 @@ const APP_ICONS = {
   sober: "icons/apps/sober.svg",
   steam: "icons/apps/steam.png",
   opencode: "icons/apps/opencode.png",
+  antigravity: "icons/apps/antigravity.png",
 };
 
 export function resolveAppIconPath(name, component = null) {

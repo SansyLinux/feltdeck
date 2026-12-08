@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 import subprocess
+import time
 from typing import Any
 
 from .base import Widget
@@ -60,11 +61,13 @@ class VolumeWidget(Widget):
 
     def __init__(self) -> None:
         self._last_level = 50
+        self._hold_until = 0.0
 
     def state(self) -> dict[str, Any]:
-        level = _read_system_volume()
-        if level is not None:
-            self._last_level = level
+        if time.monotonic() >= self._hold_until:
+            level = _read_system_volume()
+            if level is not None:
+                self._last_level = level
         return {
             "view": "slider",
             "label": "Volume",
@@ -82,4 +85,5 @@ class VolumeWidget(Widget):
             log.debug("ignoring invalid volume input: %r", data.get("value"))
             return
         self._last_level = level
+        self._hold_until = time.monotonic() + 1.0
         _write_system_volume(level)

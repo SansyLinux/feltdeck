@@ -5,7 +5,7 @@ import { renderWidget } from "./widgets.js";
 
 const MIN_CELL_W = 84;
 const MIN_CELL_H = 84;
-const MAX_COLS = 8;
+const MAX_COLS = 10;
 const DEFAULT_GAP = 12;
 const MIN_AVAIL_HEIGHT = 180;
 
@@ -100,18 +100,15 @@ export function chooseGridLayout({ width, height, components = [], gap = DEFAULT
   for (let cols = 1; cols <= maxCols; cols += 1) {
     const cellW = (safeWidth - safeGap * (cols - 1)) / cols;
     const pack = simulateDensePack(spans, cols);
-    const fitRowH = (safeHeight - safeGap * Math.max(0, pack.rows - 1)) / pack.rows;
-    const minBalH = Math.max(MIN_CELL_H, cellW * 0.62);
-    const maxBalH = Math.max(minBalH, cellW * 1.35);
-    const cellH = Math.min(maxBalH, Math.max(minBalH, fitRowH));
+    const cellH = Math.max(MIN_CELL_H, cellW);
     const totalHeight = pack.rows * cellH + safeGap * Math.max(0, pack.rows - 1);
     const overflowY = totalHeight > safeHeight + 1;
 
     const utilization = pack.filledCells / (pack.rows * cols);
     const verticalFill = Math.min(1, totalHeight / safeHeight);
     const aspectPenalty = Math.abs(Math.log(cellH / cellW));
-    const crampedPenalty = cellW < 105 ? (105 - cellW) / 105 : 0;
-    const oversizePenalty = totalUnits >= 4 && cellW > 280 ? (cellW - 280) / 280 : 0;
+    const crampedPenalty = cellW < 92 ? (92 - cellW) / 92 : 0;
+    const oversizePenalty = cellW > 140 ? (cellW - 140) / 140 : 0;
     const scrollPenalty = overflowY
       ? 1.1 + Math.max(0, (totalHeight - safeHeight) / safeHeight) * 0.45
       : 0;
@@ -221,6 +218,25 @@ export function layoutGrid(container, components, metrics) {
   container.style.gridTemplateColumns = `repeat(${layout.cols}, minmax(0, 1fr))`;
   container.style.gridAutoRows = "minmax(var(--grid-row-h), auto)";
 
+  const hasCava = list.some((component) => component && component.widget === "cava");
+  let cavaRow = null;
+  let cavaMinHeight = 0;
+  if (hasCava) {
+    const aboveSpans = list
+      .filter((component) => component && component.widget !== "cava")
+      .map((component) => componentSpan(component));
+    const abovePack = simulateDensePack(aboveSpans, layout.cols);
+    const volComp = list.find((component) => component && component.widget === "volume");
+    const volRows = volComp ? componentSpan(volComp).h : 0;
+    const rowsAbove = Math.max(abovePack.rows, volRows);
+    const usedAboveH = rowsAbove * layout.cellH + Math.max(0, rowsAbove - 1) * gap;
+    const remainingH = height - usedAboveH - gap;
+    cavaRow = rowsAbove + 1;
+    if (remainingH > layout.cellH) {
+      cavaMinHeight = Math.floor(remainingH);
+    }
+  }
+
   const children = container.children ? Array.from(container.children) : [];
   for (let i = 0; i < children.length; i += 1) {
     const tile = children[i];
@@ -230,8 +246,19 @@ export function layoutGrid(container, components, metrics) {
     const fallbackSpan = i < list.length ? componentSpan(list[i]) : { w: 1, h: 1 };
     const spanW = Number.isInteger(rawW) ? Math.min(6, Math.max(1, rawW)) : fallbackSpan.w;
     const spanH = Number.isInteger(rawH) ? Math.min(6, Math.max(1, rawH)) : fallbackSpan.h;
-    tile.style.gridColumn = `span ${Math.min(spanW, layout.cols)}`;
-    tile.style.gridRow = `span ${spanH}`;
+    if (tile.dataset?.widgetId === "volume" && layout.cols >= 2) {
+      tile.style.gridColumn = `${layout.cols} / span 1`;
+      tile.style.gridRow = `1 / span ${spanH}`;
+      tile.style.minHeight = "";
+    } else if (tile.dataset?.widgetId === "cava") {
+      tile.style.gridColumn = "1 / -1";
+      tile.style.gridRow = cavaRow ? `${cavaRow} / span ${spanH}` : `span ${spanH}`;
+      tile.style.minHeight = cavaMinHeight > 0 ? `${cavaMinHeight}px` : "";
+    } else {
+      tile.style.gridColumn = `span ${Math.min(spanW, layout.cols)}`;
+      tile.style.gridRow = `span ${spanH}`;
+      tile.style.minHeight = "";
+    }
   }
 
   // Re-check width if adding vertical rows triggered a classic scrollbar; preserve cols and cellH.

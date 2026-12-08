@@ -49,6 +49,11 @@ label = "OpenCode"
 icon = "material:code"
 argv = ["flatpak", "run", "ai.opencode.opencode"]
 
+[actions.antigravity]
+label = "Antigravity"
+icon = "material:code"
+argv = ["/usr/bin/antigravity-ide"]
+
 # TODO: fill flatpak app id
 # [actions.youtube]
 # label = "YouTube"

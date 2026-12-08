@@ -36,7 +36,7 @@ def seed_layout(actions: dict[str, ActionConfig]) -> list[Page]:
             kind="widget",
             widget="volume",
             label="Volume",
-            size=Size(w=2, h=1),
+            size=Size(w=1, h=2),
         ),
     ]
     for action in actions.values():
@@ -50,6 +50,15 @@ def seed_layout(actions: dict[str, ActionConfig]) -> list[Page]:
                 action=action.id,
             )
         )
+    components.append(
+        Component(
+            id="cava",
+            kind="widget",
+            widget="cava",
+            label="Audio",
+            size=Size(w=4, h=1),
+        )
+    )
     return [Page(id="home", name="Home", components=components)]
 
 

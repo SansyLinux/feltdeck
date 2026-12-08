@@ -1,6 +1,6 @@
 /* Rendering for the generic widget state views. */
 
-const KNOWN_VIEWS = new Set(["text", "gauge", "slider", "buttons", "error"]);
+const KNOWN_VIEWS = new Set(["text", "gauge", "slider", "buttons", "bars", "error"]);
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -52,7 +52,7 @@ function makeThrottledInput(widgetId, onInput) {
   return function send(value) {
     const now = Date.now();
     const elapsed = now - lastSent;
-    if (elapsed >= 100) {
+    if (elapsed >= 40) {
       lastSent = now;
       deliver(value);
       return;
@@ -63,7 +63,7 @@ function makeThrottledInput(widgetId, onInput) {
       timer = null;
       lastSent = Date.now();
       deliver(pending);
-    }, 100 - elapsed);
+    }, 40 - elapsed);
   };
 }
 
@@ -100,7 +100,7 @@ function renderGauge(tile, component, state) {
 
 function buildWaveSvg() {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 240 24");
+  svg.setAttribute("viewBox", "0 0 240 16");
   svg.setAttribute("preserveAspectRatio", "none");
   svg.setAttribute("aria-hidden", "true");
   svg.classList?.add("slider-wave-svg");
@@ -109,14 +109,14 @@ function buildWaveSvg() {
   waveBack.classList?.add("slider-wave-path", "slider-wave-back");
   waveBack.setAttribute(
     "d",
-    "M0 12 Q15 4 30 12 T60 12 T90 12 T120 12 T150 12 T180 12 T210 12 T240 12 V24 H0 Z"
+    "M0 8 Q15 2 30 8 T60 8 T90 8 T120 8 T150 8 T180 8 T210 8 T240 8 V16 H0 Z"
   );
 
   const waveFront = document.createElementNS("http://www.w3.org/2000/svg", "path");
   waveFront.classList?.add("slider-wave-path", "slider-wave-front");
   waveFront.setAttribute(
     "d",
-    "M0 12 Q15 19 30 12 T60 12 T90 12 T120 12 T150 12 T180 12 T210 12 T240 12 V24 H0 Z"
+    "M0 8 Q15 14 30 8 T60 8 T90 8 T120 8 T150 8 T180 8 T210 8 T240 8 V16 H0 Z"
   );
 
   svg.append(waveBack, waveFront);
@@ -124,6 +124,7 @@ function buildWaveSvg() {
 }
 
 function renderSlider(tile, component, state, onInput) {
+  tile.classList.add("widget-slider-tile");
   const label = asText(state.label, asText(component.label));
   const min = asNumber(state.min, 0);
   const max = asNumber(state.max, 100);
@@ -132,12 +133,6 @@ function renderSlider(tile, component, state, onInput) {
   const value = clamp(asNumber(state.value, lo), lo, hi);
   const span = hi - lo || 1;
   const pct = clamp(((value - lo) / span) * 100, 0, 100);
-
-  const header = element("div", "slider-header");
-  if (label) header.append(element("span", "widget-label", label));
-  const readout = element("span", "widget-sub slider-value", `${Math.round(value)}%`);
-  header.append(readout);
-  tile.append(header);
 
   const wrap = element("div", "slider-wave-wrap");
   wrap.style?.setProperty("--slider-pct", `${pct}%`);
@@ -155,18 +150,58 @@ function renderSlider(tile, component, state, onInput) {
   input.max = String(hi);
   input.value = String(value);
   input.setAttribute("aria-label", label || "Slider");
+  input.setAttribute("aria-orientation", "vertical");
 
+  const readout = element("span", "widget-sub slider-value", `${Math.round(value)}%`);
   const send = makeThrottledInput(component.widget, onInput);
-  input.addEventListener("input", () => {
-    const next = clamp(asNumber(input.value, lo), lo, hi);
+
+  function applyValue(nextRaw) {
+    const next = clamp(Math.round(nextRaw), lo, hi);
     const nextPct = clamp(((next - lo) / span) * 100, 0, 100);
+    tile._sliderLockUntil = Date.now() + 1200;
+    input.value = String(next);
     wrap.style?.setProperty("--slider-pct", `${nextPct}%`);
-    readout.textContent = `${Math.round(next)}%`;
+    readout.textContent = `${next}%`;
     send(next);
+  }
+
+  input.addEventListener("input", () => {
+    applyValue(asNumber(input.value, lo));
   });
 
+  function updateFromPointer(event) {
+    if (typeof wrap.getBoundingClientRect !== "function") return;
+    const rect = wrap.getBoundingClientRect();
+    if (!rect || rect.height <= 0) return;
+    const ratio = clamp(1 - (event.clientY - rect.top) / rect.height, 0, 1);
+    applyValue(lo + ratio * span);
+  }
+
+  wrap.addEventListener?.("pointerdown", (event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    tile._sliderDragging = true;
+    tile._sliderLockUntil = Date.now() + 1200;
+    try {
+      wrap.setPointerCapture?.(event.pointerId);
+    } catch (error) {
+      /* pointer capture optional */
+    }
+    updateFromPointer(event);
+  });
+  wrap.addEventListener?.("pointermove", (event) => {
+    if (!tile._sliderDragging) return;
+    updateFromPointer(event);
+  });
+  const stopDrag = () => {
+    if (!tile._sliderDragging) return;
+    tile._sliderDragging = false;
+    tile._sliderLockUntil = Date.now() + 1200;
+  };
+  wrap.addEventListener?.("pointerup", stopDrag);
+  wrap.addEventListener?.("pointercancel", stopDrag);
+
   wrap.append(track, thumb, input);
-  tile.append(wrap);
+  tile.append(wrap, readout);
 }
 
 function renderButtons(tile, component, state, onInput) {
@@ -198,6 +233,30 @@ function renderButtons(tile, component, state, onInput) {
   tile.append(row);
 }
 
+function renderBars(tile, component, state) {
+  tile.classList.add("widget-cava-tile");
+  const rawBars = Array.isArray(state.bars) ? state.bars : [];
+  const count = rawBars.length > 0 ? rawBars.length : 64;
+
+  let container = tile.querySelector?.(".cava-bars") || null;
+  if (!container || container.children.length !== count) {
+    tile.replaceChildren();
+    container = element("div", "cava-bars");
+    for (let i = 0; i < count; i += 1) {
+      const bar = element("div", "cava-bar");
+      container.append(bar);
+    }
+    tile.append(container);
+  }
+
+  for (let i = 0; i < count; i += 1) {
+    const bar = container.children[i];
+    if (!bar || !bar.style) continue;
+    const level = clamp(asNumber(rawBars[i], 0), 0, 100);
+    bar.style.height = `${Math.max(2, level)}%`;
+  }
+}
+
 function renderError(tile, component, state) {
   const label = asText(state.label, asText(component.label));
   if (label) tile.append(element("span", "widget-label", label));
@@ -210,11 +269,12 @@ export function renderWidget(tile, component, state, options = {}) {
   const supported = options.supported !== false;
   const onInput = options.onInput || (() => {});
 
-  // Do not yank a slider out from under the user's finger.
+  // Do not yank a slider out from under the user's finger or right after release.
   if (
     tile.dataset.view === "slider" &&
-    document.activeElement &&
-    tile.contains(document.activeElement)
+    (tile._sliderDragging ||
+      (tile._sliderLockUntil && Date.now() < tile._sliderLockUntil) ||
+      (document.activeElement && tile.contains(document.activeElement)))
   ) {
     return;
   }
@@ -230,13 +290,29 @@ export function renderWidget(tile, component, state, options = {}) {
     return;
   }
 
+  if (view === "bars" && tile.classList?.contains("widget-cava-tile")) {
+    try {
+      renderBars(tile, component, state);
+      return;
+    } catch (error) {
+      console.error("widget render failed", error);
+    }
+  }
+
   tile.replaceChildren();
-  tile.classList.remove("widget-unsupported", "widget-error", "widget-clock");
+  tile.classList.remove(
+    "widget-unsupported",
+    "widget-error",
+    "widget-clock",
+    "widget-slider-tile",
+    "widget-cava-tile"
+  );
   try {
     if (view === "text") renderText(tile, component, state);
     else if (view === "gauge") renderGauge(tile, component, state);
     else if (view === "slider") renderSlider(tile, component, state, onInput);
     else if (view === "buttons") renderButtons(tile, component, state, onInput);
+    else if (view === "bars") renderBars(tile, component, state);
     else if (view === "error") renderError(tile, component, state);
   } catch (error) {
     console.error("widget render failed", error);
