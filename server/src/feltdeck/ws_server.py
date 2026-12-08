@@ -76,7 +76,9 @@ class FeltdeckServer:
         self._server = await serve(self._handle, self.config.host, self.config.port)
         self.port = self._server.sockets[0].getsockname()[1]
         if announce:
-            self.pairing.print_qr_and_code(self.port, self.config.scheme)
+            self.pairing.print_qr_and_code(
+                self.port, self.config.scheme, self.config.web_port
+            )
         log.info("listening on %s:%s", self.config.host, self.port)
 
     async def stop(self) -> None:

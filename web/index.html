@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#FFFBFE" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#141218" media="(prefers-color-scheme: dark)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Feltdeck" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Feltdeck</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="stylesheet" href="theme.css" />
+  </head>
+  <body>
+    <div id="app" hidden>
+      <header class="topbar">
+        <h1 class="brand">Feltdeck</h1>
+        <span id="status" class="status-pill" data-status="offline" role="status"
+          >offline</span
+        >
+        <button
+          id="settings-button"
+          class="icon-button"
+          type="button"
+          aria-label="Settings"
+          aria-haspopup="dialog"
+          aria-controls="settings-dialog"
+          aria-expanded="false"
+        ></button>
+        <button
+          id="fullscreen"
+          class="icon-button"
+          type="button"
+          aria-label="Fullscreen"
+          hidden
+        >
+          ⛶
+        </button>
+      </header>
+      <nav id="tabs" class="tabs" aria-label="Pages" hidden></nav>
+      <main id="grid" class="grid" aria-live="polite"></main>
+    </div>
+
+    <section id="pairing" class="pairing" hidden aria-labelledby="pair-title">
+      <form id="pair-form" class="pair-card">
+        <h1 id="pair-title" class="brand-large">Feltdeck</h1>
+        <p id="pair-message" class="pair-text">
+          Enter the 8-character code shown on your desktop.
+        </p>
+        <label class="pair-label" for="pair-code">Pairing code</label>
+        <input
+          id="pair-code"
+          class="pair-input"
+          type="text"
+          inputmode="text"
+          autocomplete="one-time-code"
+          autocapitalize="characters"
+          spellcheck="false"
+          maxlength="8"
+          placeholder="ABCD2345"
+          aria-describedby="pair-message"
+        />
+        <button class="pair-submit" type="submit">Connect</button>
+      </form>
+    </section>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <dialog id="confirm-dialog" class="dialog">
+      <p id="confirm-text" class="dialog-text"></p>
+      <div class="dialog-actions">
+        <button id="confirm-cancel" class="dialog-button dialog-cancel" type="button">
+          Cancel
+        </button>
+        <button id="confirm-ok" class="dialog-button dialog-confirm" type="button">
+          Run
+        </button>
+      </div>
+    </dialog>
+
+    <dialog id="settings-dialog" class="dialog settings-dialog" aria-labelledby="settings-title">
+      <div class="dialog-panel">
+        <div class="dialog-header">
+          <h2 id="settings-title" class="dialog-title">Settings</h2>
+          <button
+            id="settings-close"
+            class="icon-button dialog-close"
+            type="button"
+            aria-label="Close settings"
+          >
+            ✕
+          </button>
+        </div>
+        <div class="settings-list">
+          <div class="setting-row">
+            <div class="setting-copy">
+              <span id="setting-no-cooldown-label" class="setting-title">No launch cooldown</span>
+              <span id="setting-no-cooldown-desc" class="setting-desc">
+                Launch windows immediately on rapid repeat presses instead of waiting 400ms.
+              </span>
+            </div>
+            <div class="setting-control">
+              <span id="setting-no-cooldown-state" class="setting-state">Off</span>
+              <button
+                id="setting-no-cooldown"
+                class="switch"
+                type="button"
+                role="switch"
+                aria-checked="false"
+                aria-labelledby="setting-no-cooldown-label"
+                aria-describedby="setting-no-cooldown-desc"
+              >
+                <span class="switch-thumb" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <span id="setting-theme-pack-label" class="setting-title">Material You pack</span>
+              <span id="setting-theme-pack-desc" class="setting-desc">
+                Serpantinum Matugen color packs for buttons and glass surfaces.
+              </span>
+            </div>
+            <div id="setting-theme-pack" class="pack-pills" role="group" aria-labelledby="setting-theme-pack-label">
+              <button class="pack-pill" type="button" data-pack="rose" aria-pressed="true">Rose</button>
+              <button class="pack-pill" type="button" data-pack="sage" aria-pressed="false">Sage</button>
+              <button class="pack-pill" type="button" data-pack="violet" aria-pressed="false">Violet</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="js/app.js"></script>
+  </body>
+</html>

@@ -8,6 +8,7 @@ import signal
 import sys
 
 from .config import load_config
+from .web_server import WebServer
 from .ws_server import FeltdeckServer
 
 log = logging.getLogger(__name__)
@@ -15,8 +16,26 @@ log = logging.getLogger(__name__)
 
 async def _run() -> None:
     config = load_config()
+    web_server = WebServer(config.host, config.web_port, config.web_dir)
+    try:
+        web_server.start()
+    except OSError:
+        log.exception("failed to start the web UI on port %s", config.web_port)
+    else:
+        config.web_port = web_server.bound_port
+        log.info(
+            "web UI on http://%s:%s serving %s",
+            config.host,
+            config.web_port,
+            config.web_dir,
+        )
+
     server = FeltdeckServer(config)
-    await server.start(announce=True)
+    try:
+        await server.start(announce=True)
+    except BaseException:
+        web_server.stop()
+        raise
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -30,6 +49,7 @@ async def _run() -> None:
     finally:
         log.info("shutting down")
         await server.stop()
+        web_server.stop()
 
 
 def main() -> None:

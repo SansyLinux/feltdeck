@@ -9,11 +9,15 @@ from pathlib import Path
 
 APP_NAME = "feltdeck"
 
+DEFAULT_WEB_DIR = Path(__file__).resolve().parents[3] / "web"
+
 DEFAULT_CONFIG_TOML = """\
 [server]
 host = "0.0.0.0"
 port = 8765
 scheme = "ws"
+web_port = 8766
+web_dir = ""  # empty means <repo>/web
 
 [actions.kitty]
 label = "Kitty"
@@ -77,6 +81,8 @@ class Config:
     host: str = "0.0.0.0"
     port: int = 8765
     scheme: str = "ws"
+    web_port: int = 8766
+    web_dir: Path = DEFAULT_WEB_DIR
     actions: dict[str, ActionConfig] = field(default_factory=dict)
 
     @property
@@ -126,6 +132,14 @@ def load_config(
     host = str(server.get("host", "0.0.0.0"))
     port = int(server.get("port", 8765))
     scheme = str(server.get("scheme", "ws"))
+    web_port = int(server.get("web_port", 8766))
+    web_dir_value = str(server.get("web_dir", "") or "").strip()
+    if web_dir_value:
+        web_dir = Path(web_dir_value).expanduser()
+        if not web_dir.is_absolute():
+            web_dir = config_dir / web_dir
+    else:
+        web_dir = DEFAULT_WEB_DIR
 
     actions: dict[str, ActionConfig] = {}
     for action_id, value in raw.get("actions", {}).items():
@@ -148,5 +162,7 @@ def load_config(
         host=host,
         port=port,
         scheme=scheme,
+        web_port=web_port,
+        web_dir=web_dir,
         actions=actions,
     )

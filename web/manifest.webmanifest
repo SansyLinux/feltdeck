@@ -1,0 +1,12 @@
+{
+  "name": "Feltdeck",
+  "short_name": "Feltdeck",
+  "description": "Personal Stream Deck web client",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FFFBFE",
+  "theme_color": "#6750A4",
+  "icons": []
+}
