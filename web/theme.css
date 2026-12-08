@@ -353,16 +353,12 @@ input {
 .status-pill {
   padding: 5px 12px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--glass-border-edge);
-  background: color-mix(in srgb, var(--md-surface-container-high) var(--glass-surface-alpha), transparent);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  border: 0;
+  background: var(--md-surface-container-high);
   color: var(--md-on-surface-variant);
   font-size: var(--font-size-sub);
   line-height: 1.2;
-  box-shadow:
-    inset 0 1px 0 var(--glass-border-top),
-    var(--shadow-tile-pressed);
+  box-shadow: var(--shadow-tile-pressed);
   transition: background var(--duration-fast) var(--ease-standard),
     color var(--duration-fast) var(--ease-standard);
 }
@@ -385,15 +381,11 @@ input {
 .icon-button {
   width: 40px;
   height: 40px;
-  border: 1px solid var(--glass-border-edge);
+  border: 0;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--md-surface-container-high) var(--glass-surface-alpha), transparent);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  background: var(--md-surface-container-high);
   color: var(--md-on-surface-variant);
-  box-shadow:
-    inset 0 1px 0 var(--glass-border-top),
-    var(--shadow-tile-pressed);
+  box-shadow: var(--shadow-tile-pressed);
   cursor: pointer;
   display: grid;
   place-items: center;
@@ -487,31 +479,16 @@ input {
 }
 
 .tile-button {
-  border: 1px solid var(--glass-border-edge);
+  border: 0;
   padding: calc(var(--gap) * 0.75);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  background:
-    linear-gradient(
-      145deg,
-      var(--glass-spec-bright) 0%,
-      var(--glass-spec-soft) 38%,
-      transparent 64%,
-      var(--glass-rim-bottom) 100%
-    ),
-    color-mix(in srgb, var(--md-primary-container) var(--glass-tint-alpha), transparent);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  background: var(--md-primary-container);
   color: var(--md-on-primary-container);
-  box-shadow:
-    inset 0 1px 0 var(--glass-border-top),
-    inset 1px 0 0 var(--glass-spec-bright),
-    inset 0 -2px 6px var(--glass-inner-shadow),
-    inset 0 -1px 0 var(--glass-rim-bottom),
-    var(--shadow-tile);
+  box-shadow: var(--shadow-tile);
   cursor: pointer;
   touch-action: manipulation;
   transform: scale(1);
@@ -520,41 +497,11 @@ input {
     background var(--duration-fast) var(--ease-standard);
 }
 
-.tile-button::before,
-.tile-widget::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(
-    120% 80% at 15% 8%,
-    var(--glass-spec-bright) 0%,
-    var(--glass-spec-soft) 36%,
-    transparent 62%
-  );
-  opacity: 0.7;
-  transition: opacity var(--duration-fast) var(--ease-standard);
-}
-
-.tile-button > *,
-.tile-widget > * {
-  position: relative;
-  z-index: 1;
-}
-
 .tile-button.pressed {
   transform: scale(var(--press-scale));
-  box-shadow:
-    inset 0 1px 0 var(--glass-border-top),
-    inset 0 0 14px var(--glass-spec-bright),
-    inset 0 -1px 4px var(--glass-inner-shadow),
-    var(--shadow-tile-pressed);
+  background: color-mix(in srgb, var(--md-primary-container) 86%, var(--md-primary));
+  box-shadow: var(--shadow-tile-pressed);
   transition-duration: var(--duration-fast);
-}
-
-.tile-button.pressed::before {
-  opacity: 1;
 }
 
 .tile-button.flash {
@@ -564,19 +511,11 @@ input {
 @keyframes tile-flash {
   0%,
   100% {
-    background:
-      linear-gradient(
-        145deg,
-        var(--glass-spec-bright) 0%,
-        var(--glass-spec-soft) 38%,
-        transparent 64%,
-        var(--glass-rim-bottom) 100%
-      ),
-      color-mix(in srgb, var(--md-primary-container) var(--glass-tint-alpha), transparent);
+    background: var(--md-primary-container);
     color: var(--md-on-primary-container);
   }
   35% {
-    background: color-mix(in srgb, var(--md-error-container) 78%, transparent);
+    background: var(--md-error-container);
     color: var(--md-on-error-container);
   }
 }
@@ -593,32 +532,32 @@ input {
 /* --- widget tiles ------------------------------------------------------------- */
 
 .tile-widget {
-  border: 1px solid var(--glass-border-edge);
+  border: 0;
   padding: calc(var(--gap) * 0.75);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 6px;
   text-align: center;
-  background:
-    linear-gradient(
-      145deg,
-      var(--glass-spec-bright) 0%,
-      var(--glass-spec-soft) 38%,
-      transparent 64%,
-      var(--glass-rim-bottom) 100%
-    ),
-    color-mix(in srgb, var(--md-surface-container) var(--glass-surface-alpha), transparent);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  background: var(--md-surface-container-high);
   color: var(--md-on-surface);
-  box-shadow:
-    inset 0 1px 0 var(--glass-border-top),
-    inset 1px 0 0 var(--glass-spec-bright),
-    inset 0 -2px 6px var(--glass-inner-shadow),
-    inset 0 -1px 0 var(--glass-rim-bottom),
-    var(--shadow-tile);
+  box-shadow: var(--shadow-tile);
+}
+
+.tile-widget.widget-clock {
+  container-type: size;
+  padding: clamp(8px, 1.5vmin, 14px);
+}
+
+.widget-clock .widget-value {
+  font-size: clamp(2rem, min(32cqi, 72cqh), 6rem);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  width: 100%;
+  text-align: center;
 }
 
 .widget-label {
@@ -669,14 +608,97 @@ input {
   font-size: var(--font-size-label);
 }
 
+.slider-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.slider-wave-wrap {
+  position: relative;
+  width: 100%;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  --slider-pct: 50%;
+}
+
+.slider-wave-track {
+  position: relative;
+  width: 100%;
+  height: 14px;
+  border-radius: var(--radius-pill);
+  background: var(--md-surface-container-highest);
+  overflow: hidden;
+}
+
+.slider-wave-fill {
+  position: relative;
+  height: 100%;
+  width: var(--slider-pct);
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--md-primary) 26%, var(--md-primary-container));
+  overflow: hidden;
+  transition: width 60ms linear;
+}
+
+.slider-wave-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 200%;
+  height: 100%;
+  display: block;
+}
+
+.slider-wave-back {
+  fill: color-mix(in srgb, var(--md-primary) 55%, transparent);
+  animation: wave-slide 2.8s linear infinite;
+}
+
+.slider-wave-front {
+  fill: var(--md-primary);
+  animation: wave-slide 1.8s linear infinite reverse;
+}
+
+@keyframes wave-slide {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.slider-wave-thumb {
+  position: absolute;
+  left: clamp(4px, var(--slider-pct), calc(100% - 4px));
+  top: 50%;
+  width: 6px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+  background: var(--md-primary);
+  box-shadow: 0 2px 6px var(--md-shadow);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
 .widget-slider {
-  width: 90%;
-  accent-color: var(--md-primary);
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
   touch-action: manipulation;
 }
 
 .slider-value {
   font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-medium);
 }
 
 .widget-buttons {

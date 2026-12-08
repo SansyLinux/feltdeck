@@ -30,7 +30,14 @@ def seed_layout(actions: dict[str, ActionConfig]) -> list[Page]:
             widget="clock",
             label="Clock",
             size=Size(w=2, h=1),
-        )
+        ),
+        Component(
+            id="volume",
+            kind="widget",
+            widget="volume",
+            label="Volume",
+            size=Size(w=2, h=1),
+        ),
     ]
     for action in actions.values():
         components.append(

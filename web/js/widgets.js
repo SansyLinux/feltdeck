@@ -68,6 +68,12 @@ function makeThrottledInput(widgetId, onInput) {
 }
 
 function renderText(tile, component, state) {
+  const isClock = component && component.widget === "clock";
+  tile.classList.toggle("widget-clock", Boolean(isClock));
+  if (isClock) {
+    tile.append(element("span", "widget-value", asText(state.value) || "\u2014"));
+    return;
+  }
   const label = asText(state.label, asText(component.label));
   const value = asText(state.value);
   const sub = asText(state.sub);
@@ -92,23 +98,75 @@ function renderGauge(tile, component, state) {
   tile.append(track, element("span", "widget-value gauge-value", `${Math.round(value)}%`));
 }
 
+function buildWaveSvg() {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 240 24");
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("aria-hidden", "true");
+  svg.classList?.add("slider-wave-svg");
+
+  const waveBack = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  waveBack.classList?.add("slider-wave-path", "slider-wave-back");
+  waveBack.setAttribute(
+    "d",
+    "M0 12 Q15 4 30 12 T60 12 T90 12 T120 12 T150 12 T180 12 T210 12 T240 12 V24 H0 Z"
+  );
+
+  const waveFront = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  waveFront.classList?.add("slider-wave-path", "slider-wave-front");
+  waveFront.setAttribute(
+    "d",
+    "M0 12 Q15 19 30 12 T60 12 T90 12 T120 12 T150 12 T180 12 T210 12 T240 12 V24 H0 Z"
+  );
+
+  svg.append(waveBack, waveFront);
+  return svg;
+}
+
 function renderSlider(tile, component, state, onInput) {
   const label = asText(state.label, asText(component.label));
   const min = asNumber(state.min, 0);
   const max = asNumber(state.max, 100);
-  const value = clamp(asNumber(state.value, min), Math.min(min, max), Math.max(min, max));
-  if (label) tile.append(element("span", "widget-label", label));
+  const lo = Math.min(min, max);
+  const hi = Math.max(min, max);
+  const value = clamp(asNumber(state.value, lo), lo, hi);
+  const span = hi - lo || 1;
+  const pct = clamp(((value - lo) / span) * 100, 0, 100);
+
+  const header = element("div", "slider-header");
+  if (label) header.append(element("span", "widget-label", label));
+  const readout = element("span", "widget-sub slider-value", `${Math.round(value)}%`);
+  header.append(readout);
+  tile.append(header);
+
+  const wrap = element("div", "slider-wave-wrap");
+  wrap.style?.setProperty("--slider-pct", `${pct}%`);
+
+  const track = element("div", "slider-wave-track");
+  const fill = element("div", "slider-wave-fill");
+  fill.append(buildWaveSvg());
+  const thumb = element("div", "slider-wave-thumb");
+  track.append(fill);
 
   const input = document.createElement("input");
   input.type = "range";
   input.className = "widget-slider";
-  input.min = String(min);
-  input.max = String(max);
+  input.min = String(lo);
+  input.max = String(hi);
   input.value = String(value);
   input.setAttribute("aria-label", label || "Slider");
+
   const send = makeThrottledInput(component.widget, onInput);
-  input.addEventListener("input", () => send(asNumber(input.value, min)));
-  tile.append(input, element("span", "widget-sub slider-value", asText(value)));
+  input.addEventListener("input", () => {
+    const next = clamp(asNumber(input.value, lo), lo, hi);
+    const nextPct = clamp(((next - lo) / span) * 100, 0, 100);
+    wrap.style?.setProperty("--slider-pct", `${nextPct}%`);
+    readout.textContent = `${Math.round(next)}%`;
+    send(next);
+  });
+
+  wrap.append(track, thumb, input);
+  tile.append(wrap);
 }
 
 function renderButtons(tile, component, state, onInput) {
@@ -173,7 +231,7 @@ export function renderWidget(tile, component, state, options = {}) {
   }
 
   tile.replaceChildren();
-  tile.classList.remove("widget-unsupported", "widget-error");
+  tile.classList.remove("widget-unsupported", "widget-error", "widget-clock");
   try {
     if (view === "text") renderText(tile, component, state);
     else if (view === "gauge") renderGauge(tile, component, state);
