@@ -6,7 +6,7 @@
 Its currently written in Python and uses websocket to transfer the data packets like the buttons and volume to get to the localy hosted server.
 Im planning to rewrite the server codebase in rust to have the least ram usage
 
-## The project is developed almost Daily If you have suggestions send an email! the email adress is [EMAIL_ADDRESS]
+## The project is developed almost Daily If you have suggestions send an email! the email adress is [SansyLinux@protonmail.com]
 
 
 
