@@ -12,6 +12,8 @@ Im planning to rewrite the server codebase in rust to have the least ram usage
 
 ## Setup
 
+Make sure you're on the same network as the server device or else it won't work
+
 Requires Python >= 3.11 (and optionally [uv](https://docs.astral.sh/uv/); falls back to `python3 -m venv` if `uv` is not installed).
 
 Quick install (sets up `server/.venv`, installs the `feltdeck` command to `~/.local/bin/feltdeck`, and adds `~/.local/bin` to `PATH`):
