@@ -1,12 +1,26 @@
-# WORK IN PROGGRES!!!!!!!!!!!!!
-# Feltdeck (stage 2a: server + web client)
+<p align="center">
+  <img src="web/icons/feltdeck.svg" width="96" height="96" alt="Feltdeck logo" />
+</p>
 
-Personal "Stream Deck" backed by a Python WebSocket server on a Linux desktop, with a
-plain offline HTML/ES-module client for phones.
+#Feltdeck 1.0
+#Feltdeck is a minimal open source web streamdeck for Linux 
+Its currently written in Python and uses websocket to transfer the data packets like the buttons and volume to get to the localy hosted server.
+Im planning to rewrite the server codebase in rust to have the least ram usage
+## The project is developed almost Daily If you have suggestions send an email! the email adress is [EMAIL_ADDRESS]
+
+
 
 ## Setup
 
-Requires Python >= 3.11 and [uv](https://docs.astral.sh/uv/).
+Requires Python >= 3.11 (and optionally [uv](https://docs.astral.sh/uv/); falls back to `python3 -m venv` if `uv` is not installed).
+
+Quick install (sets up `server/.venv`, installs the `feltdeck` command to `~/.local/bin/feltdeck`, and adds `~/.local/bin` to `PATH`):
+
+```sh
+./install.sh
+```
+
+Or manually:
 
 ```sh
 cd server
@@ -15,19 +29,26 @@ uv sync
 
 ## Run
 
-From a graphical session (e.g. niri/Hyprland autostart):
+From a graphical session (open a new terminal after running `./install.sh`):
+
+```sh
+feltdeck
+```
+
+Or from the repo without the global launcher:
 
 ```sh
 cd server
 uv run python -m feltdeck
 ```
 
+In an interactive terminal, `feltdeck` opens the server TUI (`1-3`/`Tab` switch views, `s` full output, `Esc` main TUI, `n` new pairing code, `r` restart server, `x` revoke device, `q` quit). Pass `--no-tui` for plain console logs (e.g. for autostart/init scripts), or `--find-matugen` to list discovered Matugen color files.
+
 The WebSocket server listens on `0.0.0.0:8765` and the web client on
-`0.0.0.0:8766` by default. On startup the server prints a one-time 8-character
-pairing code, the code as text, and an ASCII QR code containing
+`0.0.0.0:8766` by default. On startup the server generates a one-time 8-character
+pairing code and QR code containing
 `http://<lan-ip>:8766/?code=<CODE>&ws=<ws-port>`. Open that URL on a phone to
-pair automatically. One plain URL is also printed for every other LAN address.
-`kill -USR1 <pid>` prints a fresh code. Stop with Ctrl-C / SIGTERM.
+pair automatically. `kill -USR1 <pid>` generates a fresh code. Stop with `q`, Ctrl-C, or SIGTERM.
 
 First run creates:
 
@@ -96,3 +117,7 @@ Then type protocol messages as JSON lines. Replies are printed as JSON lines.
   logged; the pairing URL will not be reachable until the port is free.
 - Sliders throttle `widget.input` to 100 ms and preserve their focus while a widget
   state update arrives.
+
+## Suggestions & Contact
+
+Have suggestions or feedback? Email [SansyLinux@protonmail.com](mailto:SansyLinux@protonmail.com).

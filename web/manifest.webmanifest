@@ -6,7 +6,14 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#FFFBFE",
-  "theme_color": "#6750A4",
-  "icons": []
+  "background_color": "#11140f",
+  "theme_color": "#2a4f1f",
+  "icons": [
+    {
+      "src": "icons/feltdeck.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }

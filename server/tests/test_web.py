@@ -81,3 +81,55 @@ def test_qr_encodes_web_pairing_url(
     assert f"http://10.0.0.5:8766/?code={manager.code}&ws=8765" in output
     assert f"http://172.20.1.2:8766/?code={manager.code}&ws=8765" in output
     assert f"feltdeck://pair?hosts=10.0.0.5,192.168.1.20,172.20.1.2&port=8765&code={manager.code}" in output
+
+
+async def test_tui_model_keys_and_qr(tmp_path: Path) -> None:
+    import asyncio
+    from feltdeck.config import load_config
+    from feltdeck.tui import FeltdeckTUI, RingLogHandler, _qr_halfblock_lines
+    from feltdeck.ws_server import FeltdeckServer
+
+    cfg = load_config(config_dir=tmp_path / "cfg", data_dir=tmp_path / "data")
+    cfg.port = 0
+    srv = FeltdeckServer(cfg)
+    await srv.start(announce=False)
+    try:
+        stop = asyncio.Event()
+        handler = RingLogHandler()
+        tui = FeltdeckTUI(srv, stop, handler)
+
+        qr = _qr_halfblock_lines("http://192.168.1.10:8766/?code=ABCD2345&ws=8765")
+        assert qr and all(set(line) <= {" ", "▀", "▄", "█"} for line in qr)
+
+        old_code = srv.pairing.code
+        await tui._handle_key(ord("n"))
+        assert srv.pairing.code and srv.pairing.code != old_code
+
+        await tui._handle_key(ord("2"))
+        assert tui.tab == 1
+        await tui._handle_key(ord("s"))
+        assert tui.tab == 2
+        await tui._handle_key(27)
+        assert tui.tab == 0
+        await tui._handle_key(ord("r"))
+        assert tui.restart_requested is True
+        assert stop.is_set()
+    finally:
+        await srv.stop()
+
+
+def test_find_matugen_files_and_standard_json(tmp_path: Path) -> None:
+    from feltdeck.web_server import find_matugen_files, load_matugen_palette
+
+    sub = tmp_path / "matugen"
+    sub.mkdir()
+    target = sub / "matugen-colors.json"
+    target.write_text(
+        '{"colors": {"dark": {"primary": {"default": "#123456"}, "surface": {"default": "#111111"}}}}',
+        "utf-8",
+    )
+    found = find_matugen_files(roots=[tmp_path])
+    assert target in found
+    palette = load_matugen_palette(target)
+    assert palette["primary"] == "#123456"
+    assert palette["surface"] == "#111111"

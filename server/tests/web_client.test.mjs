@@ -17,6 +17,15 @@ import {
   createPressGate,
   setupSettingsUI,
 } from "../../web/js/settings.js";
+import * as state from "../../web/js/state.js";
+import { resolveAppIconPath, createIcon } from "../../web/js/icons.js";
+import {
+  clampSpan,
+  truncateLabel,
+  buildPaletteItems,
+  computeReorderTarget,
+  setupEditorUI,
+} from "../../web/js/editor.js";
 
 // --- minimal DOM / browser test helpers --------------------------------------
 
@@ -165,6 +174,41 @@ function makeElement(tagName, { id = "", namespace = null } = {}) {
       for (const c of el.children) c.parentNode = null;
       el.children = [];
       el.append(...nodes);
+    },
+    remove() {
+      if (el.parentNode && Array.isArray(el.parentNode.children)) {
+        el.parentNode.children = el.parentNode.children.filter((c) => c !== el);
+      }
+      el.parentNode = null;
+    },
+    replaceWith(...nodes) {
+      const parent = el.parentNode;
+      if (!parent || !Array.isArray(parent.children)) return;
+      const idx = parent.children.indexOf(el);
+      if (idx === -1) return;
+      el.parentNode = null;
+      const inserted = nodes.filter(Boolean);
+      for (const n of inserted) {
+        if (n.parentNode && Array.isArray(n.parentNode.children)) {
+          n.parentNode.children = n.parentNode.children.filter((c) => c !== n);
+        }
+        n.parentNode = parent;
+      }
+      parent.children.splice(idx, 1, ...inserted);
+    },
+    cloneNode(deep = false) {
+      const copy = makeElement(el.tagName, { id: el.id, namespace: el.namespaceURI });
+      copy.className = el.className;
+      copy.textContent = el.textContent;
+      copy.dataset = { ...el.dataset };
+      copy.hidden = el.hidden;
+      for (const [k, v] of attrs.entries()) copy.setAttribute(k, v);
+      if (deep) {
+        for (const child of el.children) {
+          if (typeof child.cloneNode === "function") copy.append(child.cloneNode(true));
+        }
+      }
+      return copy;
     },
     contains(other) {
       let cur = other;
@@ -983,5 +1027,841 @@ test("app.js integration: no-cooldown toggle controls action.run dispatch and sh
       if (desc) Object.defineProperty(globalThis, k, desc);
       else delete globalThis[k];
     }
+  }
+});
+
+// =============================================================================
+// 4. Editor Mode Unit Tests (state.js, icons.js, grid.js, editor.js)
+// =============================================================================
+
+test("state.js: uniqueComponentId and widgetDefaults handle known and custom ids", () => {
+  const pages = [
+    {
+      id: "home",
+      components: [
+        { id: "clock", kind: "widget", widget: "clock" },
+        { id: "clock-1", kind: "widget", widget: "clock" },
+        { id: "action-kitty-1", kind: "button", action: "kitty" },
+      ],
+    },
+    {
+      id: "system",
+      components: [{ id: "clock-2", kind: "widget", widget: "clock" }],
+    },
+  ];
+
+  assert.equal(state.uniqueComponentId(pages, "clock"), "clock-3");
+  assert.equal(state.uniqueComponentId(pages, "action-kitty"), "action-kitty-2");
+  assert.equal(state.uniqueComponentId(pages, "My Cool App!"), "my-cool-app-1");
+  assert.equal(state.uniqueComponentId([], ""), "tile-1");
+
+  assert.deepEqual(state.widgetDefaults("clock"), { label: "Clock", size: { w: 2, h: 1 } });
+  assert.deepEqual(state.widgetDefaults("volume"), { label: "Volume", size: { w: 1, h: 2 } });
+  assert.deepEqual(state.widgetDefaults("cpu"), { label: "CPU", size: { w: 1, h: 1 } });
+  assert.deepEqual(state.widgetDefaults("cpu_graph"), { label: "CPU Graph", size: { w: 2, h: 1 } });
+  assert.deepEqual(state.widgetDefaults("cava"), { label: "Audio", size: { w: 4, h: 1 } });
+  assert.deepEqual(state.widgetDefaults("disk_io"), { label: "Disk Io", size: { w: 1, h: 1 } });
+  assert.deepEqual(state.widgetDefaults(""), { label: "Widget", size: { w: 1, h: 1 } });
+});
+
+test("state.js: createEditQueue serializes FIFO edits, applies edit.ok, and clears on stale or disconnect", async () => {
+  state.setSnapshot({
+    version: 1,
+    pages: [
+      {
+        id: "home",
+        name: "Home",
+        components: [{ id: "btn-1", kind: "button", label: "One", size: { w: 1, h: 1 }, action: "one" }],
+      },
+    ],
+    actions: [{ id: "one", label: "One", icon: "material:check" }],
+    widgets: ["clock"],
+  });
+
+  // 1) FIFO serialization: second edit reads version 2 after first edit.ok bumps version 1 -> 2
+  const seenBaseVersions = [];
+  const appliedVersions = [];
+  const pendingCounts = [];
+  let resolvers = [];
+
+  const queue = state.createEditQueue(
+    ({ base_version, ops }) => {
+      seenBaseVersions.push({ base_version, op: ops[0].op });
+      return new Promise((resolve, reject) => {
+        resolvers.push({ resolve, reject });
+      });
+    },
+    {
+      onApplied: (res) => appliedVersions.push(res.version),
+      onPendingChange: (count) => pendingCounts.push(count),
+    }
+  );
+
+  const p1 = queue.enqueue([{ op: "update_component", id: "btn-1", fields: { size: { w: 2, h: 1 } } }]);
+  const p2 = queue.enqueue([{ op: "update_component", id: "btn-1", fields: { config: { fullLogo: true } } }]);
+
+  // Only first request is in flight initially
+  assert.equal(seenBaseVersions.length, 1);
+  assert.equal(seenBaseVersions[0].base_version, 1);
+  assert.equal(queue.isPending(), true);
+  assert.equal(queue.pendingCount(), 2);
+
+  resolvers[0].resolve({ version: 2 });
+  const r1 = await p1;
+  assert.deepEqual(r1, { version: 2 });
+  assert.equal(state.getSnapshot().version, 2);
+  assert.deepEqual(state.getSnapshot().pages[0].components[0].size, { w: 2, h: 1 });
+
+  // Allow microtask to start second edit with base_version 2
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(seenBaseVersions.length, 2);
+  assert.equal(seenBaseVersions[1].base_version, 2);
+
+  resolvers[1].resolve({ version: 3 });
+  const r2 = await p2;
+  assert.deepEqual(r2, { version: 3 });
+  assert.equal(state.getSnapshot().version, 3);
+  assert.equal(state.getSnapshot().pages[0].components[0].config.fullLogo, true);
+  assert.deepEqual(appliedVersions, [2, 3]);
+  assert.equal(queue.pendingCount(), 0);
+  assert.ok(pendingCounts.includes(2) && pendingCounts.at(-1) === 0);
+
+  // 2) Stale edit.rejected clears queued follow-up edits without applying ops
+  resolvers = [];
+  const rejectedCalls = [];
+  const staleQueue = state.createEditQueue(
+    () =>
+      new Promise((resolve) => {
+        resolvers.push(resolve);
+      }),
+    {
+      onRejected: (res) => rejectedCalls.push(res),
+    }
+  );
+
+  const s1 = staleQueue.enqueue([{ op: "remove_component", id: "btn-1" }]);
+  const s2 = staleQueue.enqueue([{ op: "update_component", id: "btn-1", fields: { label: "Never" } }]);
+
+  resolvers[0]({ reason: "stale", current_version: 5 });
+  const [sr1, sr2] = await Promise.all([s1, s2]);
+  assert.deepEqual(sr1, { reason: "stale", current_version: 5 });
+  assert.deepEqual(sr2, { cancelled: true, reason: "stale" });
+  assert.equal(resolvers.length, 1, "second queued edit must never be sent after stale");
+  assert.equal(rejectedCalls.length, 1);
+  assert.equal(state.getSnapshot().version, 3);
+  assert.equal(state.getSnapshot().pages[0].components.length, 1);
+
+  // 3) invalid_edit error does not apply ops and rejects caller promise
+  const errors = [];
+  const errQueue = state.createEditQueue(
+    async () => {
+      const err = new Error("duplicate component id");
+      err.code = "invalid_edit";
+      throw err;
+    },
+    { onError: (e) => errors.push(e) }
+  );
+  await assert.rejects(
+    errQueue.enqueue([{ op: "remove_component", id: "btn-1" }]),
+    /duplicate component id/
+  );
+  assert.equal(errors.length, 1);
+  assert.equal(state.getSnapshot().pages[0].components.length, 1);
+
+  // 4) clear("disconnected") drops queued edits cleanly
+  const discResolvers = [];
+  const discQueue = state.createEditQueue(
+    () => new Promise((resolve) => discResolvers.push(resolve))
+  );
+  const d1 = discQueue.enqueue([{ op: "update_component", id: "btn-1", fields: { label: "A" } }]);
+  const d2 = discQueue.enqueue([{ op: "update_component", id: "btn-1", fields: { label: "B" } }]);
+  discQueue.clear("disconnected");
+  const dr2 = await d2;
+  assert.deepEqual(dr2, { cancelled: true, reason: "disconnected" });
+  discResolvers[0]({ version: 4 });
+  const dr1 = await d1;
+  assert.deepEqual(dr1, { cancelled: true, reason: "cleared" });
+  assert.equal(state.getSnapshot().version, 3, "cleared in-flight edit must not apply patch");
+});
+
+test("icons.js: resolveAppIconPath respects rebound component.action and ignores stale component.id", () => {
+  // Rebound from kitty -> true (material:check): must return null, NOT icons/apps/kitty.svg
+  assert.equal(
+    resolveAppIconPath("material:check", { id: "action-kitty", action: "true" }),
+    null
+  );
+  assert.equal(
+    resolveAppIconPath("material:web", { id: "action-kitty", action: "firefox" }),
+    "icons/apps/firefox.svg"
+  );
+  assert.equal(
+    resolveAppIconPath("material:terminal", { id: "action-kitty", action: null }),
+    "icons/apps/kitty.svg"
+  );
+});
+
+test("grid.js: fullLogo rendering, editorMode selection, .preview-frame height, and conditional volume/cava pinning", () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevGetComputedStyle = globalThis.getComputedStyle;
+
+  try {
+    globalThis.document = {
+      documentElement: { clientHeight: 900 },
+      body: { style: makeStyle() },
+      createElement: (tag) => makeElement(tag),
+      createElementNS: (ns, tag) => makeElement(tag, { namespace: ns }),
+    };
+    globalThis.window = { innerHeight: 900 };
+    globalThis.getComputedStyle = () => ({ paddingBottom: "10px", columnGap: "12px" });
+
+    // 1) fullLogo button vs standard sibling button (zero innerHTML)
+    const appEl = makeElement("div", { id: "app" });
+    appEl.classList.add("is-editing");
+    const frameEl = makeElement("div");
+    frameEl.className = "preview-frame";
+    frameEl._rect = { top: 60, left: 100, width: 400, height: 500, bottom: 560 };
+
+    const gridEl = makeElement("main", { id: "grid" });
+    gridEl.clientWidth = 380;
+    gridEl._rect = { top: 80, left: 110, width: 380, height: 470, bottom: 550 };
+    gridEl.closest = (selector) => {
+      if (selector === ".preview-frame") return frameEl;
+      if (selector === "#app") return appEl;
+      return null;
+    };
+    frameEl.append(gridEl);
+    appEl.append(frameEl);
+
+    const selected = [];
+    const pointerDowns = [];
+    const pressed = [];
+
+    const page = {
+      id: "home",
+      name: "Home",
+      components: [
+        {
+          id: "btn-logo",
+          kind: "button",
+          label: "Kitty",
+          icon: "material:terminal",
+          size: { w: 1, h: 1 },
+          action: "kitty",
+          config: { fullLogo: true },
+        },
+        {
+          id: "btn-std",
+          kind: "button",
+          label: "Firefox",
+          icon: "material:web",
+          size: { w: 1, h: 1 },
+          action: "firefox",
+        },
+      ],
+    };
+
+    const tiles = renderPage(gridEl, page, {
+      editorMode: true,
+      selectedId: "btn-logo",
+      onSelect: (id) => selected.push(id),
+      onTilePointerDown: (ev, comp) => pointerDowns.push(comp.id),
+      onPress: (comp) => pressed.push(comp.id),
+    });
+
+    const logoTile = tiles.get("btn-logo");
+    const stdTile = tiles.get("btn-std");
+    assert.equal(logoTile._innerHtmlCalls, 0);
+    assert.equal(logoTile.classList.contains("tile-button--full-logo"), true);
+    assert.equal(logoTile.dataset.fullLogo, "true");
+    assert.equal(logoTile.getAttribute("aria-label"), "Kitty");
+    assert.equal(logoTile.classList.contains("tile-selected"), true);
+
+    assert.equal(stdTile.classList.contains("tile-button--full-logo"), false);
+    assert.equal(stdTile.dataset.fullLogo, undefined);
+    assert.equal(stdTile.classList.contains("tile-selected"), false);
+
+    // Editor mode click calls onSelect, NOT onPress
+    stdTile.dispatchEvent({ type: "pointerdown", pointerType: "mouse", button: 0 });
+    stdTile.dispatchEvent({ type: "pointerup", pointerType: "mouse", button: 0 });
+    stdTile.click();
+    assert.deepEqual(pointerDowns, ["btn-std"]);
+    assert.deepEqual(pressed, []);
+    assert.deepEqual(selected, ["btn-std"]);
+
+    // _suppressEditorClick skips one click
+    stdTile._suppressEditorClick = true;
+    stdTile.click();
+    assert.deepEqual(selected, ["btn-std"]);
+
+    // 2) Conditional volume & cava pinning when resized or reordered
+    const defaultGrid = makeElement("main", { id: "grid" });
+    defaultGrid.clientWidth = 790;
+    const defaultComps = [
+      { id: "clock", kind: "widget", widget: "clock", size: { w: 2, h: 1 } },
+      { id: "volume", kind: "widget", widget: "volume", size: { w: 1, h: 2 } },
+      { id: "btn-1", kind: "button", label: "A", size: { w: 1, h: 1 }, action: "a" },
+      { id: "cava", kind: "widget", widget: "cava", size: { w: 4, h: 1 } },
+    ];
+    const defaultTiles = renderPage(defaultGrid, { id: "home", components: defaultComps }, {});
+    const defaultLayout = layoutGrid(defaultGrid, defaultComps, { width: 790, height: 1000, gap: 12 });
+    assert.equal(defaultTiles.get("volume").style.gridColumn, `${defaultLayout.cols} / span 1`);
+    assert.equal(defaultTiles.get("volume").style.gridRow, "1 / span 2");
+    assert.equal(defaultTiles.get("cava").style.gridColumn, "1 / -1");
+
+    // Reordered volume (index 0) and resized cava (2x1) must NOT be pinned
+    const customGrid = makeElement("main", { id: "grid" });
+    customGrid.clientWidth = 790;
+    const customComps = [
+      { id: "volume", kind: "widget", widget: "volume", size: { w: 1, h: 2 } },
+      { id: "cava", kind: "widget", widget: "cava", size: { w: 2, h: 1 } },
+      { id: "clock", kind: "widget", widget: "clock", size: { w: 2, h: 1 } },
+    ];
+    const customTiles = renderPage(customGrid, { id: "home", components: customComps }, {});
+    layoutGrid(customGrid, customComps, { width: 790, height: 1000, gap: 12 });
+    assert.equal(customTiles.get("volume").style.gridColumn, "span 1");
+    assert.equal(customTiles.get("volume").style.gridRow, "span 2");
+    assert.equal(customTiles.get("cava").style.gridColumn, "span 2");
+    assert.equal(customTiles.get("cava").style.gridRow, "span 1");
+    assert.equal(customTiles.get("cava").style.minHeight, "");
+
+    // Cava at last index but resized to 1x1 must also flow normally
+    const smallCavaGrid = makeElement("main", { id: "grid" });
+    smallCavaGrid.clientWidth = 790;
+    const smallCavaComps = [
+      { id: "clock", kind: "widget", widget: "clock", size: { w: 2, h: 1 } },
+      { id: "cava", kind: "widget", widget: "cava", size: { w: 1, h: 1 } },
+    ];
+    const smallCavaTiles = renderPage(smallCavaGrid, { id: "home", components: smallCavaComps }, {});
+    layoutGrid(smallCavaGrid, smallCavaComps, { width: 790, height: 1000, gap: 12 });
+    assert.equal(smallCavaTiles.get("cava").style.gridColumn, "span 1");
+    assert.equal(smallCavaTiles.get("cava").style.minHeight, "");
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.getComputedStyle = prevGetComputedStyle;
+  }
+});
+
+test("editor.js: helpers (clampSpan, truncateLabel, buildPaletteItems, computeReorderTarget)", () => {
+  assert.equal(clampSpan(0), 1);
+  assert.equal(clampSpan(9), 6);
+  assert.equal(clampSpan("NaN"), 1);
+  assert.equal(clampSpan(2.6), 3);
+
+  assert.equal(truncateLabel("a".repeat(55)).length, 40);
+  assert.equal(truncateLabel(null), "");
+
+  const palette = buildPaletteItems({
+    widgets: ["clock", "cpu", "clock", "custom_sensor"],
+    actions: [
+      { id: "kitty", label: "Kitty", icon: "material:terminal" },
+      { id: "kitty", label: "Dup", icon: "material:terminal" },
+      { id: "long", label: "L".repeat(50), icon: "material:star" },
+    ],
+  });
+  assert.deepEqual(
+    palette.widgets.map((w) => [w.widgetId, w.label, w.size]),
+    [
+      ["clock", "Clock", { w: 2, h: 1 }],
+      ["cpu", "CPU", { w: 1, h: 1 }],
+      ["custom_sensor", "Custom Sensor", { w: 1, h: 1 }],
+    ]
+  );
+  assert.equal(palette.actions.length, 2);
+  assert.equal(palette.actions[1].label.length, 40);
+  assert.deepEqual(palette.actions[0].size, { w: 1, h: 1 });
+
+  assert.equal(computeReorderTarget({ clientX: 50, clientY: 50, tileRects: [], totalCount: 0 }), null);
+
+  const rects = [
+    { id: "t0", index: 0, rect: { left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 } },
+    { id: "t1", index: 1, rect: { left: 110, top: 0, right: 210, bottom: 100, width: 100, height: 100 } },
+    { id: "t2", index: 2, rect: { left: 220, top: 0, right: 320, bottom: 100, width: 100, height: 100 } },
+  ];
+
+  // Drag tile 2 to left half of tile 0 -> before index 0 -> finalIndex 0
+  const moveLeft = computeReorderTarget({
+    clientX: 15,
+    clientY: 50,
+    tileRects: rects,
+    fromIndex: 2,
+    totalCount: 3,
+  });
+  assert.equal(moveLeft.targetId, "t0");
+  assert.equal(moveLeft.side, "before");
+  assert.equal(moveLeft.finalIndex, 0);
+
+  // Drag tile 0 to right half of tile 2 -> after index 2 (slot 3) -> finalIndex 2
+  const moveRight = computeReorderTarget({
+    clientX: 305,
+    clientY: 50,
+    tileRects: rects,
+    fromIndex: 0,
+    totalCount: 3,
+  });
+  assert.equal(moveRight.targetId, "t2");
+  assert.equal(moveRight.side, "after");
+  assert.equal(moveRight.finalIndex, 2);
+});
+
+test("editor.js: setupEditorUI handles palette, inspector controls, stale selection, and pointer drag-and-drop", () => {
+  const prevDocDesc = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const prevWinDesc = Object.getOwnPropertyDescriptor(globalThis, "window");
+
+  const winListeners = new Map();
+  try {
+    Object.defineProperty(globalThis, "document", {
+      value: {
+        body: makeElement("body"),
+        createElement: (tag) => makeElement(tag),
+        createElementNS: (ns, tag) => makeElement(tag, { namespace: ns }),
+      },
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(globalThis, "window", {
+      value: {
+        addEventListener(t, fn) {
+          if (!winListeners.has(t)) winListeners.set(t, new Set());
+          winListeners.get(t).add(fn);
+        },
+        removeEventListener(t, fn) {
+          winListeners.get(t)?.delete(fn);
+        },
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    const app = makeElement("div", { id: "app" });
+    const editToggle = makeElement("button", { id: "edit-toggle" });
+    const exitButton = makeElement("button", { id: "editor-exit" });
+    const topPanel = makeElement("aside", { id: "editor-top" });
+    const leftPanel = makeElement("aside", { id: "editor-left" });
+    const rightPanel = makeElement("aside", { id: "editor-right" });
+    const bottomPanel = makeElement("aside", { id: "editor-bottom" });
+    const pageLabel = makeElement("span", { id: "editor-page-label" });
+    const syncStatus = makeElement("span", { id: "editor-sync-status" });
+    const paletteWidgets = makeElement("div", { id: "editor-palette-widgets" });
+    const paletteActions = makeElement("div", { id: "editor-palette-actions" });
+    const inspectorEmpty = makeElement("div", { id: "inspector-empty" });
+    const inspectorBody = makeElement("div", { id: "inspector-body" });
+    const inspectorTitle = makeElement("span", { id: "inspector-title" });
+    const inspectorKind = makeElement("span", { id: "inspector-kind" });
+    const inspectorPresets = makeElement("div", { id: "inspector-presets" });
+    for (const [w, h] of [[1, 1], [2, 1], [1, 2], [2, 2], [4, 1]]) {
+      const p = makeElement("button");
+      p.dataset.w = String(w);
+      p.dataset.h = String(h);
+      inspectorPresets.append(p);
+    }
+    const wDec = makeElement("button", { id: "inspector-w-dec" });
+    const wVal = makeElement("span", { id: "inspector-w-val" });
+    const wInc = makeElement("button", { id: "inspector-w-inc" });
+    const hDec = makeElement("button", { id: "inspector-h-dec" });
+    const hVal = makeElement("span", { id: "inspector-h-val" });
+    const hInc = makeElement("button", { id: "inspector-h-inc" });
+    const inspectorPages = makeElement("div", { id: "inspector-pages" });
+    const inspectorButtonSection = makeElement("section", { id: "inspector-button-section" });
+    const inspectorAction = makeElement("select", { id: "inspector-action" });
+    const inspectorFullLogo = makeElement("button", { id: "inspector-full-logo" });
+    const inspectorRemove = makeElement("button", { id: "inspector-remove" });
+    const movePrev = makeElement("button", { id: "editor-move-prev" });
+    const moveNext = makeElement("button", { id: "editor-move-next" });
+    const pageDrops = makeElement("div", { id: "editor-page-drops" });
+    const grid = makeElement("main", { id: "grid" });
+    const tabs = makeElement("nav", { id: "tabs" });
+
+    let snap = {
+      version: 1,
+      widgets: ["clock", "cpu"],
+      actions: [
+        { id: "kitty", label: "Kitty", icon: "material:terminal" },
+        { id: "firefox", label: "Firefox", icon: "material:web" },
+      ],
+      pages: [
+        {
+          id: "home",
+          name: "Home",
+          components: [
+            { id: "clock", kind: "widget", widget: "clock", label: "Clock", size: { w: 2, h: 1 } },
+            { id: "action-kitty", kind: "button", label: "Kitty", icon: "material:terminal", size: { w: 1, h: 1 }, action: "kitty", config: { keepMe: 42 } },
+            { id: "action-firefox", kind: "button", label: "Firefox", icon: "material:web", size: { w: 1, h: 1 }, action: "firefox" },
+          ],
+        },
+        {
+          id: "system",
+          name: "System",
+          components: [
+            { id: "cpu", kind: "widget", widget: "cpu", label: "CPU", size: { w: 1, h: 1 } },
+          ],
+        },
+      ],
+    };
+    let activePageId = "home";
+    const enqueued = [];
+    const modeChanges = [];
+
+    const ui = setupEditorUI({
+      app,
+      editToggle,
+      exitButton,
+      topPanel,
+      leftPanel,
+      rightPanel,
+      bottomPanel,
+      pageLabel,
+      syncStatus,
+      paletteWidgets,
+      paletteActions,
+      inspectorEmpty,
+      inspectorBody,
+      inspectorTitle,
+      inspectorKind,
+      inspectorPresets,
+      wDec,
+      wVal,
+      wInc,
+      hDec,
+      hVal,
+      hInc,
+      inspectorPages,
+      inspectorButtonSection,
+      inspectorAction,
+      inspectorFullLogo,
+      inspectorRemove,
+      movePrev,
+      moveNext,
+      pageDrops,
+      grid,
+      tabs,
+      getSnapshot: () => snap,
+      getCurrentPage: () => snap.pages.find((p) => p.id === activePageId) || snap.pages[0],
+      setCurrentPageId: (id) => {
+        activePageId = id;
+        ui.refresh();
+      },
+      enqueueEdit: (ops) => {
+        enqueued.push(ops);
+        return Promise.resolve({ version: snap.version + 1 });
+      },
+      onModeChange: (val) => modeChanges.push(val),
+      createIcon,
+    });
+
+    // Enter editor mode
+    editToggle.click();
+    assert.equal(ui.isEditing(), true);
+    assert.equal(app.classList.contains("is-editing"), true);
+    assert.equal(topPanel.getAttribute("aria-hidden"), "false");
+    assert.equal(inspectorEmpty.hidden, false);
+    assert.equal(inspectorBody.hidden, true);
+    assert.equal(paletteWidgets.children.length, 2);
+    assert.equal(paletteActions.children.length, 2);
+
+    // Click palette widget & action
+    paletteWidgets.children[1].click(); // cpu
+    assert.equal(enqueued.at(-1)[0].op, "add_component");
+    assert.equal(enqueued.at(-1)[0].component.id, "cpu-1");
+    assert.equal(enqueued.at(-1)[0].component.widget, "cpu");
+
+    paletteActions.children[0].click(); // kitty
+    assert.equal(enqueued.at(-1)[0].op, "add_component");
+    assert.equal(enqueued.at(-1)[0].component.id, "action-kitty-1");
+    assert.equal(enqueued.at(-1)[0].component.kind, "button");
+
+    // Select action-kitty button -> test presets, steppers, fullLogo (preserving config.keepMe), action rebind, page move, remove
+    ui.setSelectedId("action-kitty");
+    assert.equal(inspectorEmpty.hidden, true);
+    assert.equal(inspectorBody.hidden, false);
+    assert.equal(inspectorButtonSection.hidden, false);
+    assert.equal(wVal.textContent, "1");
+    assert.equal(wDec.disabled, true);
+
+    // Size preset 2x1
+    inspectorPresets.children[1].click();
+    assert.deepEqual(enqueued.at(-1), [
+      { op: "update_component", id: "action-kitty", fields: { size: { w: 2, h: 1 } } },
+    ]);
+
+    // Stepper W+ and H+
+    wInc.click();
+    assert.deepEqual(enqueued.at(-1), [
+      { op: "update_component", id: "action-kitty", fields: { size: { w: 2, h: 1 } } },
+    ]);
+    hInc.click();
+    assert.deepEqual(enqueued.at(-1), [
+      { op: "update_component", id: "action-kitty", fields: { size: { w: 1, h: 2 } } },
+    ]);
+
+    // Full-tile logo toggle preserves unrelated config keys
+    inspectorFullLogo.click();
+    assert.deepEqual(enqueued.at(-1), [
+      {
+        op: "update_component",
+        id: "action-kitty",
+        fields: { config: { keepMe: 42, fullLogo: true } },
+      },
+    ]);
+
+    // Rebind action to firefox
+    inspectorAction.value = "firefox";
+    inspectorAction.dispatchEvent({ type: "change" });
+    assert.deepEqual(enqueued.at(-1), [
+      {
+        op: "update_component",
+        id: "action-kitty",
+        fields: { action: "firefox", label: "Firefox", icon: "material:web" },
+      },
+    ]);
+
+    // Reorder earlier/later
+    movePrev.click();
+    assert.deepEqual(enqueued.at(-1), [
+      { op: "move_component", id: "action-kitty", page_id: "home", index: 0 },
+    ]);
+    moveNext.click();
+    assert.deepEqual(enqueued.at(-1), [
+      { op: "move_component", id: "action-kitty", page_id: "home", index: 2 },
+    ]);
+
+    // Move to System page via Inspector page pill
+    const sysPill = inspectorPages.children.find((p) => p.dataset.pageId === "system");
+    assert.ok(sysPill && !sysPill.disabled);
+    sysPill.click();
+    assert.deepEqual(enqueued.at(-1), [
+      { op: "move_component", id: "action-kitty", page_id: "system", index: 1 },
+    ]);
+
+    // Remove button
+    inspectorRemove.click();
+    assert.deepEqual(enqueued.at(-1), [{ op: "remove_component", id: "action-kitty" }]);
+
+    // Stale selection clears when component disappears on refresh()
+    snap.pages[0].components = snap.pages[0].components.filter((c) => c.id !== "action-kitty");
+    ui.refresh();
+    assert.equal(ui.getSelectedId(), null);
+    assert.equal(inspectorEmpty.hidden, false);
+    assert.equal(inspectorBody.hidden, true);
+
+    // Pointer drag-and-drop: build tile rects in #grid and test <6px no-drag, >=6px reorder, and page drop
+    const tClock = makeElement("div");
+    tClock.dataset.componentId = "clock";
+    tClock._rect = { left: 0, top: 0, right: 180, bottom: 90, width: 180, height: 90 };
+    const tFirefox = makeElement("button");
+    tFirefox.dataset.componentId = "action-firefox";
+    tFirefox._rect = { left: 190, top: 0, right: 280, bottom: 90, width: 90, height: 90 };
+    grid.replaceChildren(tClock, tFirefox);
+
+    // <6px movement does not dispatch move_component
+    const beforeSmallDrag = enqueued.length;
+    ui.onTilePointerDown(
+      { pointerId: 1, pointerType: "touch", button: 0, clientX: 220, clientY: 45 },
+      snap.pages[0].components[1],
+      tFirefox
+    );
+    for (const fn of [...(winListeners.get("pointermove") || [])]) {
+      fn({ pointerId: 1, clientX: 223, clientY: 46 });
+    }
+    for (const fn of [...(winListeners.get("pointerup") || [])]) {
+      fn({ pointerId: 1, clientX: 223, clientY: 46 });
+    }
+    assert.equal(enqueued.length, beforeSmallDrag);
+
+    // >=6px drag of action-firefox onto left edge of clock -> index 0
+    ui.onTilePointerDown(
+      { pointerId: 2, pointerType: "touch", button: 0, clientX: 220, clientY: 45 },
+      snap.pages[0].components[1],
+      tFirefox
+    );
+    for (const fn of [...(winListeners.get("pointermove") || [])]) {
+      fn({ pointerId: 2, clientX: 20, clientY: 45 });
+    }
+    assert.equal(tFirefox.classList.contains("tile-dragging"), true);
+    for (const fn of [...(winListeners.get("pointerup") || [])]) {
+      fn({ pointerId: 2, clientX: 20, clientY: 45 });
+    }
+    assert.equal(tFirefox.classList.contains("tile-dragging"), false);
+    assert.deepEqual(enqueued.at(-1), [
+      { op: "move_component", id: "action-firefox", page_id: "home", index: 0 },
+    ]);
+
+    // Drag onto System page drop target in #tabs -> cross-page move
+    const sysTab = makeElement("button");
+    sysTab.dataset.pageId = "system";
+    sysTab._rect = { left: 200, top: 700, right: 300, bottom: 750, width: 100, height: 50 };
+    tabs.replaceChildren(sysTab);
+    ui.onTilePointerDown(
+      { pointerId: 3, pointerType: "touch", button: 0, clientX: 220, clientY: 45 },
+      snap.pages[0].components[1],
+      tFirefox
+    );
+    for (const fn of [...(winListeners.get("pointermove") || [])]) {
+      fn({ pointerId: 3, clientX: 250, clientY: 725 });
+    }
+    assert.equal(sysTab.classList.contains("drop-target-active"), true);
+    for (const fn of [...(winListeners.get("pointerup") || [])]) {
+      fn({ pointerId: 3, clientX: 250, clientY: 725 });
+    }
+    assert.equal(sysTab.classList.contains("drop-target-active"), false);
+    assert.deepEqual(enqueued.at(-1), [
+      { op: "move_component", id: "action-firefox", page_id: "system", index: 1 },
+    ]);
+
+    // Exit editor mode via Done button
+    exitButton.click();
+    assert.equal(ui.isEditing(), false);
+    assert.equal(app.classList.contains("is-editing"), false);
+    assert.deepEqual(modeChanges, [true, false]);
+  } finally {
+    if (prevDocDesc) Object.defineProperty(globalThis, "document", prevDocDesc);
+    else delete globalThis.document;
+    if (prevWinDesc) Object.defineProperty(globalThis, "window", prevWinDesc);
+    else delete globalThis.window;
+  }
+});
+
+test("editor.js: rebinding to null-icon action clears icon and stale/cancelled edits clear pendingMove/pendingSelectId", async () => {
+  const prevDocDesc = Object.getOwnPropertyDescriptor(globalThis, "document");
+  try {
+    Object.defineProperty(globalThis, "document", {
+      value: {
+        body: makeElement("body"),
+        createElement: (tag) => makeElement(tag),
+        createElementNS: (ns, tag) => makeElement(tag, { namespace: ns }),
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    const app = makeElement("div", { id: "app" });
+    const editToggle = makeElement("button", { id: "edit-toggle" });
+    const exitButton = makeElement("button", { id: "editor-exit" });
+    const paletteWidgets = makeElement("div", { id: "editor-palette-widgets" });
+    const paletteActions = makeElement("div", { id: "editor-palette-actions" });
+    const inspectorEmpty = makeElement("div", { id: "inspector-empty" });
+    const inspectorBody = makeElement("div", { id: "inspector-body" });
+    const inspectorPages = makeElement("div", { id: "inspector-pages" });
+    const inspectorButtonSection = makeElement("section", { id: "inspector-button-section" });
+    const inspectorAction = makeElement("select", { id: "inspector-action" });
+    const inspectorFullLogo = makeElement("button", { id: "inspector-full-logo" });
+
+    const snap = {
+      version: 1,
+      widgets: ["clock"],
+      actions: [
+        { id: "steam", label: "Steam", icon: "pack:steam" },
+        { id: "noicon", label: "No Icon", icon: null },
+      ],
+      pages: [
+        {
+          id: "home",
+          name: "Home",
+          components: [
+            {
+              id: "action-steam",
+              kind: "button",
+              label: "Steam",
+              icon: "pack:steam",
+              size: { w: 1, h: 1 },
+              action: "steam",
+            },
+          ],
+        },
+        {
+          id: "system",
+          name: "System",
+          components: [],
+        },
+      ],
+    };
+
+    let activePageId = "home";
+    const pageSwitches = [];
+    const enqueued = [];
+    let nextResult = { version: 2 };
+
+    const ui = setupEditorUI({
+      app,
+      editToggle,
+      exitButton,
+      paletteWidgets,
+      paletteActions,
+      inspectorEmpty,
+      inspectorBody,
+      inspectorPages,
+      inspectorButtonSection,
+      inspectorAction,
+      inspectorFullLogo,
+      getSnapshot: () => snap,
+      getCurrentPage: () => snap.pages.find((p) => p.id === activePageId) || snap.pages[0],
+      setCurrentPageId: (id) => {
+        activePageId = id;
+        pageSwitches.push(id);
+      },
+      enqueueEdit: (ops) => {
+        enqueued.push(ops);
+        return Promise.resolve(nextResult);
+      },
+      createIcon,
+    });
+
+    ui.setEditing(true);
+    ui.setSelectedId("action-steam");
+
+    // 1) Rebinding from pack:steam to an action with icon: null must set fields.icon === null
+    inspectorAction.value = "noicon";
+    inspectorAction.dispatchEvent({ type: "change" });
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(enqueued.at(-1), [
+      {
+        op: "update_component",
+        id: "action-steam",
+        fields: { action: "noicon", label: "No Icon", icon: null },
+      },
+    ]);
+
+    // 2) Stale result on cross-page move clears pendingMove so refresh() does not switch pages
+    nextResult = { reason: "stale", current_version: 2 };
+    const sysBtn = inspectorPages.children.find((b) => b.dataset.pageId === "system");
+    assert.ok(sysBtn);
+    sysBtn.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    // Simulate another client moving action-steam to system later, then refresh()
+    snap.pages[0].components = [];
+    snap.pages[1].components.push({
+      id: "action-steam",
+      kind: "button",
+      label: "Steam",
+      icon: "pack:steam",
+      size: { w: 1, h: 1 },
+      action: "steam",
+    });
+    ui.refresh();
+    assert.equal(activePageId, "home", "stale move must not switch currentPageId on later refresh");
+    assert.deepEqual(pageSwitches, []);
+
+    // 3) Cancelled/stale result on palette add clears pendingSelectId so refresh() does not hijack selectedId
+    nextResult = { cancelled: true, reason: "stale" };
+    const clockBtn = paletteWidgets.children.find((b) => b.dataset.widgetId === "clock");
+    assert.ok(clockBtn);
+    clockBtn.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    // Simulate clock-1 appearing later on home
+    snap.pages[0].components.push({
+      id: "clock-1",
+      kind: "widget",
+      widget: "clock",
+      label: "Clock",
+      size: { w: 2, h: 1 },
+    });
+    ui.refresh();
+    assert.equal(ui.getSelectedId(), null, "cancelled/stale add must not hijack selectedId on later refresh");
+  } finally {
+    if (prevDocDesc) Object.defineProperty(globalThis, "document", prevDocDesc);
+    else delete globalThis.document;
   }
 });

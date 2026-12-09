@@ -14,16 +14,28 @@
     <meta name="apple-mobile-web-app-title" content="Feltdeck" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Feltdeck</title>
+    <link rel="icon" type="image/svg+xml" href="icons/feltdeck.svg" />
+    <link rel="apple-touch-icon" href="icons/feltdeck.svg" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="stylesheet" href="theme.css" />
   </head>
   <body>
     <div id="app" hidden>
       <header class="topbar">
-        <h1 class="brand">Feltdeck</h1>
+        <div class="brand-wrap">
+          <img class="brand-logo" src="icons/feltdeck.svg" alt="" aria-hidden="true" />
+          <h1 class="brand">Feltdeck</h1>
+        </div>
         <span id="status" class="status-pill" data-status="offline" role="status"
           >offline</span
         >
+        <button
+          id="edit-toggle"
+          class="icon-button"
+          type="button"
+          aria-label="Edit layout"
+          aria-pressed="false"
+        ></button>
         <button
           id="settings-button"
           class="icon-button"
@@ -43,8 +55,111 @@
           ⛶
         </button>
       </header>
-      <nav id="tabs" class="tabs" aria-label="Pages" hidden></nav>
-      <main id="grid" class="grid" aria-live="polite"></main>
+      <div id="editor-workspace" class="editor-workspace">
+        <aside id="editor-top" class="editor-panel editor-top" aria-label="Editor toolbar" aria-hidden="true">
+          <div class="editor-top-left">
+            <span class="editor-badge">Editor</span>
+            <span id="editor-page-label" class="editor-page-label">Home</span>
+          </div>
+          <div class="editor-top-right">
+            <span id="editor-sync-status" class="editor-sync-status" role="status">Saved</span>
+            <button id="editor-exit" class="editor-exit-btn" type="button">Done</button>
+          </div>
+        </aside>
+
+        <aside id="editor-left" class="editor-panel editor-left" aria-label="Add tiles" aria-hidden="true">
+          <div class="editor-panel-scroll">
+            <section class="editor-section" aria-labelledby="palette-widgets-title">
+              <h2 id="palette-widgets-title" class="editor-section-title">Widgets</h2>
+              <div id="editor-palette-widgets" class="editor-palette-list"></div>
+            </section>
+            <section class="editor-section" aria-labelledby="palette-actions-title">
+              <h2 id="palette-actions-title" class="editor-section-title">Apps</h2>
+              <div id="editor-palette-actions" class="editor-palette-list"></div>
+            </section>
+          </div>
+        </aside>
+
+        <div id="editor-stage" class="editor-stage">
+          <div class="preview-frame">
+            <nav id="tabs" class="tabs" aria-label="Pages" hidden></nav>
+            <main id="grid" class="grid" aria-live="polite"></main>
+          </div>
+        </div>
+
+        <aside id="editor-right" class="editor-panel editor-right" aria-label="Tile inspector" aria-hidden="true">
+          <div class="editor-panel-scroll">
+            <div id="inspector-empty" class="inspector-empty">
+              <p class="inspector-empty-title">Select a tile</p>
+              <p class="inspector-empty-hint">Tap any tile in the preview to resize, move, or customize it.</p>
+            </div>
+            <div id="inspector-body" class="inspector-body" hidden>
+              <div id="inspector-header" class="inspector-header">
+                <span id="inspector-title" class="inspector-title"></span>
+                <span id="inspector-kind" class="inspector-kind"></span>
+              </div>
+
+              <section class="editor-section" aria-labelledby="inspector-size-label">
+                <h2 id="inspector-size-label" class="editor-section-title">Size</h2>
+                <div id="inspector-presets" class="inspector-presets" role="group" aria-label="Size presets">
+                  <button class="inspector-pill" type="button" data-w="1" data-h="1" aria-pressed="false">1x1</button>
+                  <button class="inspector-pill" type="button" data-w="2" data-h="1" aria-pressed="false">2x1</button>
+                  <button class="inspector-pill" type="button" data-w="1" data-h="2" aria-pressed="false">1x2</button>
+                  <button class="inspector-pill" type="button" data-w="2" data-h="2" aria-pressed="false">2x2</button>
+                  <button class="inspector-pill" type="button" data-w="4" data-h="1" aria-pressed="false">4x1</button>
+                </div>
+                <div class="inspector-steppers">
+                  <div class="inspector-stepper">
+                    <span class="stepper-label">W</span>
+                    <button id="inspector-w-dec" class="stepper-btn" type="button" aria-label="Decrease width">-</button>
+                    <span id="inspector-w-val" class="stepper-val">1</span>
+                    <button id="inspector-w-inc" class="stepper-btn" type="button" aria-label="Increase width">+</button>
+                  </div>
+                  <div class="inspector-stepper">
+                    <span class="stepper-label">H</span>
+                    <button id="inspector-h-dec" class="stepper-btn" type="button" aria-label="Decrease height">-</button>
+                    <span id="inspector-h-val" class="stepper-val">1</span>
+                    <button id="inspector-h-inc" class="stepper-btn" type="button" aria-label="Increase height">+</button>
+                  </div>
+                </div>
+              </section>
+
+              <section class="editor-section" aria-labelledby="inspector-pages-label">
+                <h2 id="inspector-pages-label" class="editor-section-title">Move to page</h2>
+                <div id="inspector-pages" class="inspector-page-list"></div>
+              </section>
+
+              <section id="inspector-button-section" class="editor-section" aria-labelledby="inspector-action-label" hidden>
+                <h2 id="inspector-action-label" class="editor-section-title">App / Action</h2>
+                <select id="inspector-action" class="inspector-select" aria-labelledby="inspector-action-label"></select>
+                <div class="inspector-switch-row">
+                  <span id="inspector-full-logo-label" class="inspector-switch-label">Full-tile logo</span>
+                  <button
+                    id="inspector-full-logo"
+                    class="switch"
+                    type="button"
+                    role="switch"
+                    aria-checked="false"
+                    aria-labelledby="inspector-full-logo-label"
+                  >
+                    <span class="switch-thumb" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </section>
+
+              <button id="inspector-remove" class="inspector-remove-btn" type="button">Remove</button>
+            </div>
+          </div>
+        </aside>
+
+        <aside id="editor-bottom" class="editor-panel editor-bottom" aria-label="Page targets and reorder" aria-hidden="true">
+          <div class="editor-reorder-group">
+            <button id="editor-move-prev" class="editor-order-btn" type="button" aria-label="Move tile earlier">← Earlier</button>
+            <button id="editor-move-next" class="editor-order-btn" type="button" aria-label="Move tile later">Later →</button>
+          </div>
+          <div id="editor-page-drops" class="editor-page-drops" role="group" aria-label="Move to page"></div>
+        </aside>
+      </div>
     </div>
 
     <section id="pairing" class="pairing" hidden aria-labelledby="pair-title">
@@ -128,9 +243,72 @@
               </span>
             </div>
             <div id="setting-theme-pack" class="pack-pills" role="group" aria-labelledby="setting-theme-pack-label">
-              <button class="pack-pill" type="button" data-pack="rose" aria-pressed="true">Rose</button>
+              <button class="pack-pill" type="button" data-pack="matugen" aria-pressed="true">Auto</button>
+              <button class="pack-pill" type="button" data-pack="rose" aria-pressed="false">Rose</button>
               <button class="pack-pill" type="button" data-pack="sage" aria-pressed="false">Sage</button>
               <button class="pack-pill" type="button" data-pack="violet" aria-pressed="false">Violet</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <span id="setting-color-tone-label" class="setting-title">Color tone</span>
+              <span id="setting-color-tone-desc" class="setting-desc">
+                Soft prioritizes gentle muted tones; Contrast uses punchier colors.
+              </span>
+            </div>
+            <div id="setting-color-tone" class="pack-pills" role="group" aria-labelledby="setting-color-tone-label">
+              <button class="pack-pill" type="button" data-tone="soft" aria-pressed="true">Soft</button>
+              <button class="pack-pill" type="button" data-tone="contrast" aria-pressed="false">Contrast</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <span id="setting-cava-bars-label" class="setting-title">Visualizer bars</span>
+              <span id="setting-cava-bars-desc" class="setting-desc">
+                Choose a bar preset or enter a custom count (4–128).
+              </span>
+            </div>
+            <div class="setting-cava-controls">
+              <div id="setting-cava-bars" class="pack-pills" role="group" aria-labelledby="setting-cava-bars-label">
+                <button class="pack-pill" type="button" data-bars="16" aria-pressed="false">16</button>
+                <button class="pack-pill" type="button" data-bars="32" aria-pressed="false">32</button>
+                <button class="pack-pill" type="button" data-bars="64" aria-pressed="true">64</button>
+                <button class="pack-pill" type="button" data-bars="96" aria-pressed="false">96</button>
+                <button class="pack-pill" type="button" data-bars="custom" aria-pressed="false">Custom</button>
+              </div>
+              <input
+                id="setting-cava-custom"
+                class="setting-number"
+                type="number"
+                min="4"
+                max="128"
+                step="1"
+                value="64"
+                aria-label="Custom visualizer bars"
+                hidden
+              />
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <span id="setting-sensor-hz-label" class="setting-title">System monitor rate</span>
+              <span id="setting-sensor-hz-desc" class="setting-desc">
+                Updates per second (1–60) for CPU, RAM, and temperature widgets.
+              </span>
+            </div>
+            <div class="setting-control">
+              <input
+                id="setting-sensor-hz"
+                class="setting-number"
+                type="number"
+                min="1"
+                max="60"
+                step="1"
+                value="30"
+                aria-labelledby="setting-sensor-hz-label"
+                aria-describedby="setting-sensor-hz-desc"
+              />
+              <span class="setting-state">/s</span>
             </div>
           </div>
         </div>

@@ -4,18 +4,28 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import signal
 import sys
 
 from .config import load_config
-from .web_server import WebServer
+from .desktop_apps import merge_desktop_actions
+from .tui import RingLogHandler, run_tui
+from .web_server import WebServer, find_matugen_files
 from .ws_server import FeltdeckServer
 
 log = logging.getLogger(__name__)
 
 
-async def _run() -> None:
+def _use_tui() -> bool:
+    if "--no-tui" in sys.argv:
+        return False
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+async def _run(use_tui: bool, log_handler: RingLogHandler | None) -> bool:
     config = load_config()
+    merge_desktop_actions(config.actions)
     web_server = WebServer(config.host, config.web_port, config.web_dir)
     try:
         web_server.start()
@@ -32,7 +42,7 @@ async def _run() -> None:
 
     server = FeltdeckServer(config)
     try:
-        await server.start(announce=True)
+        await server.start(announce=not use_tui)
     except BaseException:
         web_server.stop()
         raise
@@ -42,26 +52,52 @@ async def _run() -> None:
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, stop.set)
     if hasattr(signal, "SIGUSR1"):
-        loop.add_signal_handler(signal.SIGUSR1, server.refresh_pairing)
+        if use_tui:
+            loop.add_signal_handler(signal.SIGUSR1, server.pairing.generate)
+        else:
+            loop.add_signal_handler(signal.SIGUSR1, server.refresh_pairing)
 
+    restart_requested = False
     try:
-        await stop.wait()
+        if use_tui and log_handler is not None:
+            restart_requested = await run_tui(server, stop, log_handler)
+        else:
+            await stop.wait()
     finally:
         log.info("shutting down")
         await server.stop()
         web_server.stop()
+    return restart_requested
 
 
 def main() -> None:
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-        stream=sys.stderr,
-    )
+    if "--find-matugen" in sys.argv:
+        files = find_matugen_files()
+        if not files:
+            print("No matugen files found.")
+        else:
+            for path in files:
+                print(path)
+        return
+
+    use_tui = _use_tui()
+    log_handler: RingLogHandler | None = None
+    if use_tui:
+        log_handler = RingLogHandler()
+        logging.basicConfig(level=logging.INFO, handlers=[log_handler])
+    else:
+        logging.basicConfig(
+            level=logging.INFO,
+            format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+            stream=sys.stderr,
+        )
+    restart_requested = False
     try:
-        asyncio.run(_run())
+        restart_requested = asyncio.run(_run(use_tui, log_handler))
     except KeyboardInterrupt:
         pass
+    if restart_requested:
+        os.execv(sys.executable, [sys.executable, "-m", "feltdeck", *sys.argv[1:]])
 
 
 if __name__ == "__main__":

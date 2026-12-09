@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <rect x="8" y="8" width="112" height="112" rx="30" fill="#191d17"/>
+  <rect x="10" y="10" width="108" height="108" rx="28" stroke="#32362f" stroke-width="4"/>
+  <!-- Top 2x1 tile -->
+  <rect x="24" y="24" width="48" height="36" rx="12" fill="#2a4f1f"/>
+  <rect x="33" y="39" width="30" height="6" rx="3" fill="#a7d394"/>
+  <!-- Top-right tall 1x2 volume bar -->
+  <rect x="80" y="24" width="24" height="80" rx="12" fill="#272b25"/>
+  <rect x="80" y="56" width="24" height="48" rx="12" fill="#a7d394"/>
+  <rect x="85" y="62" width="14" height="4" rx="2" fill="#0c0f0a"/>
+  <!-- Bottom-left 1x1 tile -->
+  <rect x="24" y="68" width="21" height="36" rx="10" fill="#3d4b36"/>
+  <circle cx="34.5" cy="86" r="5" fill="#e1e4da"/>
+  <!-- Bottom-mid 1x1 tile -->
+  <rect x="51" y="68" width="21" height="36" rx="10" fill="#1e4e50"/>
+  <path d="M56 88 Q58.75 81 61.5 88 T67 88" stroke="#a0cfd1" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+</svg>

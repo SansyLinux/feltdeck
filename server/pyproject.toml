@@ -10,6 +10,9 @@ dependencies = [
     "qrcode>=7.4",
 ]
 
+[project.scripts]
+feltdeck = "feltdeck.main:main"
+
 [dependency-groups]
 dev = [
     "pytest>=8",

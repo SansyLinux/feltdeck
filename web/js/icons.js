@@ -31,6 +31,12 @@ const ICONS = {
   check: "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
   star:
     "M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z",
+  cpu:
+    "M9 3v2H7c-1.1 0-2 .9-2 2v2H3v2h2v2H3v2h2v2c0 1.1.9 2 2 2h2v2h2v-2h2v2h2v-2h2c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2V9h-2V7c0-1.1-.9-2-2-2h-2V3h-2v2h-2V3H9zm0 6h6v6H9V9z",
+  ram:
+    "M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z",
+  temp:
+    "M15 13V5c0-1.66-1.34-3-3-3S9 3.34 9 5v8c-1.21.91-2 2.37-2 4 0 2.76 2.24 5 5 5s5-2.24 5-5c0-1.63-.79-3.09-2-4zm-4-8c0-.55.45-1 1-1s1 .45 1 1h-1v1h1v2h-1v1h1v2h-2V5z",
 };
 
 export const FALLBACK_ICON = "apps";
@@ -55,8 +61,7 @@ export function resolveAppIconPath(name, component = null) {
   if (component && typeof component === "object") {
     if (typeof component.action === "string" && component.action) {
       candidates.push(component.action);
-    }
-    if (typeof component.id === "string" && component.id.startsWith("action-")) {
+    } else if (typeof component.id === "string" && component.id.startsWith("action-")) {
       candidates.push(component.id.slice("action-".length));
     }
   }
@@ -64,6 +69,12 @@ export function resolveAppIconPath(name, component = null) {
     const key = String(candidate).trim().toLowerCase();
     if (Object.prototype.hasOwnProperty.call(APP_ICONS, key)) {
       return APP_ICONS[key];
+    }
+  }
+  if (typeof name === "string" && name.startsWith("pack:")) {
+    const rawIcon = name.slice("pack:".length).trim();
+    if (rawIcon) {
+      return `desktop-icon?name=${encodeURIComponent(rawIcon)}`;
     }
   }
   return null;

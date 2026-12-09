@@ -136,3 +136,167 @@ export function applyPatch(payload) {
   emit();
   return true;
 }
+
+const KNOWN_WIDGET_DEFAULTS = {
+  clock: { label: "Clock", size: { w: 2, h: 1 } },
+  volume: { label: "Volume", size: { w: 1, h: 2 } },
+  cpu: { label: "CPU", size: { w: 1, h: 1 } },
+  cpu_graph: { label: "CPU Graph", size: { w: 2, h: 1 } },
+  ram: { label: "RAM", size: { w: 1, h: 1 } },
+  ram_graph: { label: "RAM Graph", size: { w: 2, h: 1 } },
+  temp: { label: "Temp", size: { w: 1, h: 1 } },
+  temp_graph: { label: "Temp Graph", size: { w: 2, h: 1 } },
+  cava: { label: "Audio", size: { w: 4, h: 1 } },
+};
+
+function formatWidgetLabel(widgetId) {
+  if (typeof widgetId !== "string" || !widgetId.trim()) return "Widget";
+  return widgetId
+    .trim()
+    .split(/[_-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+export function widgetDefaults(widgetId) {
+  const key = typeof widgetId === "string" ? widgetId.trim() : "";
+  if (key && Object.prototype.hasOwnProperty.call(KNOWN_WIDGET_DEFAULTS, key)) {
+    const entry = KNOWN_WIDGET_DEFAULTS[key];
+    return { label: entry.label, size: { w: entry.size.w, h: entry.size.h } };
+  }
+  return {
+    label: formatWidgetLabel(key),
+    size: { w: 1, h: 1 },
+  };
+}
+
+export function uniqueComponentId(pages, prefix = "tile") {
+  const used = new Set();
+  if (Array.isArray(pages)) {
+    for (const page of pages) {
+      if (!page || !Array.isArray(page.components)) continue;
+      for (const component of page.components) {
+        if (component && typeof component.id === "string") {
+          used.add(component.id);
+        }
+      }
+    }
+  }
+  const base =
+    String(prefix || "tile")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "tile";
+  let n = 1;
+  while (used.has(`${base}-${n}`)) {
+    n += 1;
+  }
+  return `${base}-${n}`;
+}
+
+function isDisconnectError(error) {
+  if (!error) return false;
+  if (error.code === "disconnected" || error.code === "unauthorized") return true;
+  const msg = typeof error.message === "string" ? error.message : "";
+  return msg === "not connected" || msg === "connection lost" || msg === "connection stopped";
+}
+
+export function createEditQueue(requestEditFn, callbacks = {}) {
+  const queue = [];
+  let inFlight = null;
+  let draining = false;
+
+  const pendingCount = () => (inFlight ? 1 : 0) + queue.length;
+  const isPending = () => pendingCount() > 0;
+
+  const notifyPending = () => {
+    try {
+      callbacks?.onPendingChange?.(pendingCount());
+    } catch (error) {
+      console.error("edit queue pending listener failed", error);
+    }
+  };
+
+  function clear(reason = "cleared") {
+    if (inFlight) {
+      inFlight.cleared = true;
+    }
+    const dropped = queue.splice(0, queue.length);
+    for (const item of dropped) {
+      item.resolve({ cancelled: true, reason });
+    }
+    notifyPending();
+  }
+
+  async function drain() {
+    if (draining) return;
+    draining = true;
+    try {
+      while (queue.length > 0) {
+        const current = queue.shift();
+        inFlight = current;
+        notifyPending();
+        try {
+          const baseVersion = getSnapshot()?.version;
+          const result = await requestEditFn({
+            base_version: baseVersion,
+            ops: current.ops,
+          });
+          if (current.cleared) {
+            current.resolve({ cancelled: true, reason: "cleared" });
+            continue;
+          }
+          if (result && result.reason === "stale") {
+            clear("stale");
+            callbacks?.onRejected?.(result, current.ops);
+            current.resolve(result);
+          } else if (result && Number.isInteger(result.version) && !result.reason) {
+            applyPatch({ version: result.version, ops: current.ops });
+            callbacks?.onApplied?.(result, current.ops);
+            current.resolve(result);
+          } else if (result && result.reason) {
+            clear(result.reason);
+            callbacks?.onRejected?.(result, current.ops);
+            current.resolve(result);
+          } else {
+            current.resolve(result);
+          }
+        } catch (error) {
+          if (isDisconnectError(error)) {
+            clear("disconnected");
+          }
+          callbacks?.onError?.(error, current.ops);
+          current.reject(error);
+        } finally {
+          inFlight = null;
+          notifyPending();
+        }
+      }
+    } finally {
+      draining = false;
+    }
+  }
+
+  function enqueue(ops) {
+    if (typeof requestEditFn !== "function") {
+      return Promise.reject(new Error("requestEditFn is required"));
+    }
+    if (!Array.isArray(ops) || ops.length === 0) {
+      return Promise.reject(new Error("ops must be a non-empty array"));
+    }
+    return new Promise((resolve, reject) => {
+      queue.push({ ops, resolve, reject, cleared: false });
+      notifyPending();
+      drain();
+    });
+  }
+
+  return {
+    enqueue,
+    clear,
+    isPending,
+    pendingCount,
+  };
+}

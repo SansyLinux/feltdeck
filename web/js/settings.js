@@ -2,8 +2,20 @@
 
 export const NO_COOLDOWN_KEY = "feltdeck.noCooldown";
 export const THEME_PACK_KEY = "feltdeck.themePack";
-export const DEFAULT_THEME_PACK = "rose";
-export const THEME_PACKS = new Set(["rose", "sage", "violet"]);
+export const DEFAULT_THEME_PACK = "matugen";
+export const THEME_PACKS = new Set(["matugen", "rose", "sage", "violet"]);
+export const COLOR_TONE_KEY = "feltdeck.colorTone";
+export const DEFAULT_COLOR_TONE = "soft";
+export const COLOR_TONES = new Set(["soft", "contrast"]);
+export const CAVA_BARS_KEY = "feltdeck.cavaBars";
+export const DEFAULT_CAVA_BARS = 64;
+export const MIN_CAVA_BARS = 4;
+export const MAX_CAVA_BARS = 128;
+export const CAVA_PRESETS = [16, 32, 64, 96];
+export const SENSOR_HZ_KEY = "feltdeck.sensorHz";
+export const DEFAULT_SENSOR_HZ = 30;
+export const MIN_SENSOR_HZ = 1;
+export const MAX_SENSOR_HZ = 60;
 export const DEFAULT_REPEAT_MS = 400;
 
 function safeLocalStorage() {
@@ -65,6 +77,95 @@ export function applyThemePack(pack, root = typeof document !== "undefined" ? do
     }
   }
   return normalized;
+}
+
+export function readColorTone(storage = safeLocalStorage()) {
+  if (!storage || typeof storage.getItem !== "function") return DEFAULT_COLOR_TONE;
+  try {
+    const raw = storage.getItem(COLOR_TONE_KEY);
+    return COLOR_TONES.has(raw) ? raw : DEFAULT_COLOR_TONE;
+  } catch (error) {
+    return DEFAULT_COLOR_TONE;
+  }
+}
+
+export function writeColorTone(tone, storage = safeLocalStorage()) {
+  const normalized = COLOR_TONES.has(tone) ? tone : DEFAULT_COLOR_TONE;
+  if (!storage || typeof storage.setItem !== "function") return false;
+  try {
+    storage.setItem(COLOR_TONE_KEY, normalized);
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+export function applyColorTone(tone, root = typeof document !== "undefined" ? document.documentElement : null) {
+  const normalized = COLOR_TONES.has(tone) ? tone : DEFAULT_COLOR_TONE;
+  if (root && root.dataset) {
+    if (normalized === DEFAULT_COLOR_TONE) {
+      delete root.dataset.colorTone;
+    } else {
+      root.dataset.colorTone = normalized;
+    }
+  }
+  return normalized;
+}
+
+export function normalizeCavaBars(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return DEFAULT_CAVA_BARS;
+  return Math.max(MIN_CAVA_BARS, Math.min(MAX_CAVA_BARS, Math.round(num)));
+}
+
+export function readCavaBars(storage = safeLocalStorage()) {
+  if (!storage || typeof storage.getItem !== "function") return DEFAULT_CAVA_BARS;
+  try {
+    const raw = storage.getItem(CAVA_BARS_KEY);
+    if (raw === null || raw === "") return DEFAULT_CAVA_BARS;
+    return normalizeCavaBars(raw);
+  } catch (error) {
+    return DEFAULT_CAVA_BARS;
+  }
+}
+
+export function writeCavaBars(bars, storage = safeLocalStorage()) {
+  const normalized = normalizeCavaBars(bars);
+  if (!storage || typeof storage.setItem !== "function") return false;
+  try {
+    storage.setItem(CAVA_BARS_KEY, String(normalized));
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+export function normalizeSensorHz(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return DEFAULT_SENSOR_HZ;
+  return Math.max(MIN_SENSOR_HZ, Math.min(MAX_SENSOR_HZ, Math.round(num)));
+}
+
+export function readSensorHz(storage = safeLocalStorage()) {
+  if (!storage || typeof storage.getItem !== "function") return DEFAULT_SENSOR_HZ;
+  try {
+    const raw = storage.getItem(SENSOR_HZ_KEY);
+    if (raw === null || raw === "") return DEFAULT_SENSOR_HZ;
+    return normalizeSensorHz(raw);
+  } catch (error) {
+    return DEFAULT_SENSOR_HZ;
+  }
+}
+
+export function writeSensorHz(hz, storage = safeLocalStorage()) {
+  const normalized = normalizeSensorHz(hz);
+  if (!storage || typeof storage.setItem !== "function") return false;
+  try {
+    storage.setItem(SENSOR_HZ_KEY, String(normalized));
+    return true;
+  } catch (error) {
+    return false;
+  }
 }
 
 export function createPressGate({

@@ -4,12 +4,25 @@ import { Connection } from "./net.js";
 import * as state from "./state.js";
 import { layoutGrid, observeGridLayout, renderPage, updateWidgetTiles } from "./grid.js";
 import { createIcon } from "./icons.js";
+import { setupEditorUI } from "./editor.js";
 import {
+  applyColorTone,
   applyThemePack,
+  CAVA_PRESETS,
   createPressGate,
+  DEFAULT_CAVA_BARS,
+  DEFAULT_SENSOR_HZ,
+  normalizeCavaBars,
+  normalizeSensorHz,
+  readCavaBars,
+  readColorTone,
   readNoCooldown,
+  readSensorHz,
   readThemePack,
   setupSettingsUI,
+  writeCavaBars,
+  writeColorTone,
+  writeSensorHz,
   writeThemePack,
 } from "./settings.js";
 
@@ -37,6 +50,39 @@ const els = {
   noCooldownSwitch: document.getElementById("setting-no-cooldown"),
   noCooldownState: document.getElementById("setting-no-cooldown-state"),
   themePackGroup: document.getElementById("setting-theme-pack"),
+  colorToneGroup: document.getElementById("setting-color-tone"),
+  cavaBarsGroup: document.getElementById("setting-cava-bars"),
+  cavaCustomInput: document.getElementById("setting-cava-custom"),
+  sensorHzInput: document.getElementById("setting-sensor-hz"),
+  editToggle: document.getElementById("edit-toggle"),
+  editorExit: document.getElementById("editor-exit"),
+  editorTop: document.getElementById("editor-top"),
+  editorLeft: document.getElementById("editor-left"),
+  editorRight: document.getElementById("editor-right"),
+  editorBottom: document.getElementById("editor-bottom"),
+  editorPageLabel: document.getElementById("editor-page-label"),
+  editorSyncStatus: document.getElementById("editor-sync-status"),
+  editorPaletteWidgets: document.getElementById("editor-palette-widgets"),
+  editorPaletteActions: document.getElementById("editor-palette-actions"),
+  inspectorEmpty: document.getElementById("inspector-empty"),
+  inspectorBody: document.getElementById("inspector-body"),
+  inspectorTitle: document.getElementById("inspector-title"),
+  inspectorKind: document.getElementById("inspector-kind"),
+  inspectorPresets: document.getElementById("inspector-presets"),
+  inspectorWDec: document.getElementById("inspector-w-dec"),
+  inspectorWVal: document.getElementById("inspector-w-val"),
+  inspectorWInc: document.getElementById("inspector-w-inc"),
+  inspectorHDec: document.getElementById("inspector-h-dec"),
+  inspectorHVal: document.getElementById("inspector-h-val"),
+  inspectorHInc: document.getElementById("inspector-h-inc"),
+  inspectorPages: document.getElementById("inspector-pages"),
+  inspectorButtonSection: document.getElementById("inspector-button-section"),
+  inspectorAction: document.getElementById("inspector-action"),
+  inspectorFullLogo: document.getElementById("inspector-full-logo"),
+  inspectorRemove: document.getElementById("inspector-remove"),
+  editorMovePrev: document.getElementById("editor-move-prev"),
+  editorMoveNext: document.getElementById("editor-move-next"),
+  editorPageDrops: document.getElementById("editor-page-drops"),
 };
 
 let connection = null;
@@ -50,7 +96,12 @@ let activeConfirm = null;
 let currentPageId = null;
 let noCooldownEnabled = readNoCooldown();
 let themePack = applyThemePack(readThemePack());
+let colorTone = applyColorTone(readColorTone());
+let cavaBars = readCavaBars();
+let sensorHz = readSensorHz();
+const SENSOR_WIDGETS = new Set(["cpu", "cpu_graph", "ram", "ram_graph", "temp", "temp_graph"]);
 let settingsUI = null;
+let editorUI = null;
 let stopGridObserver = null;
 let toastTimer = null;
 
@@ -139,6 +190,8 @@ function showApp() {
 }
 
 function showPairing(message) {
+  editorUI?.setEditing?.(false);
+  editQueue?.clear?.("disconnected");
   settingsUI?.close();
   settleConfirm(false);
   els.app.hidden = true;
@@ -238,13 +291,56 @@ const widgetHandlers = {
 };
 
 const componentHandlers = {
+  get editorMode() {
+    return Boolean(editorUI?.isEditing?.());
+  },
+  get selectedId() {
+    return editorUI?.getSelectedId?.() || null;
+  },
+  onSelect(componentId) {
+    editorUI?.setSelectedId?.(componentId);
+  },
+  onTilePointerDown(event, component, tile) {
+    editorUI?.onTilePointerDown?.(event, component, tile);
+  },
   onPress(component, tile) {
+    if (editorUI?.isEditing?.()) return;
     pressComponent(component, tile);
   },
   getWidgetState: widgetHandlers.getWidgetState,
   isWidgetSupported: widgetHandlers.isWidgetSupported,
   onWidgetInput: widgetHandlers.onWidgetInput,
 };
+
+const editQueue = state.createEditQueue(
+  ({ base_version, ops }) => {
+    if (!connection) return Promise.reject(new Error("not connected"));
+    return connection.request("edit", { base_version, ops });
+  },
+  {
+    onApplied() {
+      subscribeWidgets();
+      editorUI?.refresh?.();
+      render();
+    },
+    onRejected(result) {
+      if (result && result.reason === "stale") {
+        showToast("Layout updated elsewhere, resynced");
+      } else {
+        showToast("Edit rejected");
+      }
+      editorUI?.refresh?.();
+      render();
+    },
+    onError(error) {
+      showToast(error && error.message ? error.message : "Edit failed");
+      editorUI?.refresh?.();
+    },
+    onPendingChange(count) {
+      editorUI?.setPendingCount?.(count);
+    },
+  }
+);
 
 function subscribeWidgets() {
   const snap = snapshot();
@@ -262,12 +358,19 @@ function subscribeWidgets() {
     if (subscribed.has(widgetId)) continue;
     subscribed.add(widgetId);
     connection.send("widget.subscribe", { widget: widgetId });
+    if (widgetId === "cava" && cavaBars !== DEFAULT_CAVA_BARS) {
+      connection.send("widget.input", { widget: "cava", data: { bars: cavaBars } });
+    }
+    if (SENSOR_WIDGETS.has(widgetId) && sensorHz !== DEFAULT_SENSOR_HZ) {
+      connection.send("widget.input", { widget: widgetId, data: { hz: sensorHz } });
+    }
   }
 }
 
 // --- action presses ------------------------------------------------------------
 
 async function pressComponent(component, tile) {
+  if (editorUI?.isEditing?.()) return;
   if (!component || typeof component.action !== "string" || !component.action) {
     showToast("No action configured");
     return;
@@ -349,6 +452,7 @@ function renderTabs(snap) {
       currentPageId = page.id;
       writePageId(page.id);
       render();
+      editorUI?.refresh?.();
     });
     els.tabs.append(button);
   }
@@ -373,6 +477,7 @@ function onSnapshot(payload) {
   if (!state.setSnapshot(payload)) return;
   widgetStates.clear();
   showApp();
+  editorUI?.refresh?.();
   render();
   subscribeWidgets();
 }
@@ -382,6 +487,7 @@ function onPatch(payload) {
     if (connection) connection.forceReconnect();
     return;
   }
+  editorUI?.refresh?.();
   render();
   subscribeWidgets();
 }
@@ -446,6 +552,7 @@ async function onOpen() {
 }
 
 function onClose(code) {
+  editQueue?.clear?.("disconnected");
   if (code === 4001) {
     if (token) {
       token = "";
@@ -461,7 +568,10 @@ function onServerError(payload) {
 }
 
 function startConnection(nextMode) {
-  if (connection) connection.stop();
+  if (connection) {
+    editQueue?.clear?.("disconnected");
+    connection.stop();
+  }
   mode = nextMode;
   connection = new Connection({
     onOpen,
@@ -542,6 +652,31 @@ export function applyTheme(paletteObject) {
   }
 }
 
+function clearThemeOverrides() {
+  const root = document.documentElement;
+  if (!root || !root.style) return;
+  for (let i = root.style.length - 1; i >= 0; i -= 1) {
+    const prop = root.style[i];
+    if (prop && prop.startsWith("--md-")) {
+      root.style.removeProperty(prop);
+    }
+  }
+}
+
+async function syncMatugenTheme() {
+  if (themePack !== "matugen" || typeof fetch !== "function") return;
+  try {
+    const res = await fetch("matugen.json", { cache: "no-store" });
+    if (!res || !res.ok) return;
+    const palette = await res.json();
+    if (themePack === "matugen" && palette && typeof palette === "object") {
+      applyTheme(palette);
+    }
+  } catch (error) {
+    /* keep CSS fallback palette when offline/mocked */
+  }
+}
+
 function setupThemePack() {
   const group = els.themePackGroup;
   if (!group) return;
@@ -553,6 +688,9 @@ function setupThemePack() {
     }
   };
   sync(themePack);
+  if (themePack === "matugen") {
+    syncMatugenTheme();
+  }
   for (const pill of pills) {
     pill.addEventListener("click", () => {
       const next = pill.dataset.pack;
@@ -560,13 +698,112 @@ function setupThemePack() {
       themePack = applyThemePack(next);
       writeThemePack(themePack);
       sync(themePack);
+      if (themePack === "matugen") {
+        syncMatugenTheme();
+      } else {
+        clearThemeOverrides();
+      }
     });
   }
+}
+
+function setupColorTone() {
+  const group = els.colorToneGroup;
+  if (!group) return;
+  const pills = Array.from(group.querySelectorAll(".pack-pill"));
+  const sync = (activeTone) => {
+    for (const pill of pills) {
+      const match = pill.dataset.tone === activeTone;
+      pill.setAttribute("aria-pressed", match ? "true" : "false");
+    }
+  };
+  sync(colorTone);
+  for (const pill of pills) {
+    pill.addEventListener("click", () => {
+      const next = pill.dataset.tone;
+      if (!next) return;
+      colorTone = applyColorTone(next);
+      writeColorTone(colorTone);
+      sync(colorTone);
+    });
+  }
+}
+
+function setupCavaBars() {
+  const group = els.cavaBarsGroup;
+  const customInput = els.cavaCustomInput;
+  if (!group) return;
+  const pills = Array.from(group.querySelectorAll(".pack-pill"));
+  let customMode = !CAVA_PRESETS.includes(cavaBars);
+
+  const sync = () => {
+    for (const pill of pills) {
+      const val = pill.dataset.bars;
+      const active = val === "custom" ? customMode : !customMode && Number(val) === cavaBars;
+      pill.setAttribute("aria-pressed", active ? "true" : "false");
+    }
+    if (customInput) {
+      customInput.hidden = !customMode;
+      customInput.value = String(cavaBars);
+    }
+  };
+
+  const applyBars = (next) => {
+    cavaBars = normalizeCavaBars(next);
+    writeCavaBars(cavaBars);
+    if (connection && subscribed.has("cava")) {
+      connection.send("widget.input", { widget: "cava", data: { bars: cavaBars } });
+    }
+    sync();
+  };
+
+  sync();
+  for (const pill of pills) {
+    pill.addEventListener("click", () => {
+      const val = pill.dataset.bars;
+      if (!val) return;
+      if (val === "custom") {
+        customMode = true;
+        sync();
+        customInput?.focus?.();
+        return;
+      }
+      customMode = false;
+      applyBars(Number(val));
+    });
+  }
+  if (customInput) {
+    customInput.addEventListener("change", () => {
+      customMode = true;
+      applyBars(customInput.value);
+    });
+  }
+}
+
+function setupSensorHz() {
+  const input = els.sensorHzInput;
+  if (!input) return;
+  input.value = String(sensorHz);
+  input.addEventListener("change", () => {
+    sensorHz = normalizeSensorHz(input.value);
+    input.value = String(sensorHz);
+    writeSensorHz(sensorHz);
+    if (connection) {
+      for (const widgetId of SENSOR_WIDGETS) {
+        if (subscribed.has(widgetId)) {
+          connection.send("widget.input", { widget: widgetId, data: { hz: sensorHz } });
+        }
+      }
+    }
+  });
 }
 
 function boot() {
   setupDialog();
   setupThemePack();
+  setupColorTone();
+  setupCavaBars();
+  setupSensorHz();
   settingsUI = setupSettingsUI({
     button: els.settingsButton,
     dialog: els.settingsDialog,
@@ -581,6 +818,65 @@ function boot() {
         pressGate.reset();
       }
     },
+  });
+  editorUI = setupEditorUI({
+    app: els.app,
+    editToggle: els.editToggle,
+    exitButton: els.editorExit,
+    topPanel: els.editorTop,
+    leftPanel: els.editorLeft,
+    rightPanel: els.editorRight,
+    bottomPanel: els.editorBottom,
+    pageLabel: els.editorPageLabel,
+    syncStatus: els.editorSyncStatus,
+    paletteWidgets: els.editorPaletteWidgets,
+    paletteActions: els.editorPaletteActions,
+    inspectorEmpty: els.inspectorEmpty,
+    inspectorBody: els.inspectorBody,
+    inspectorTitle: els.inspectorTitle,
+    inspectorKind: els.inspectorKind,
+    inspectorPresets: els.inspectorPresets,
+    wDec: els.inspectorWDec,
+    wVal: els.inspectorWVal,
+    wInc: els.inspectorWInc,
+    hDec: els.inspectorHDec,
+    hVal: els.inspectorHVal,
+    hInc: els.inspectorHInc,
+    inspectorPages: els.inspectorPages,
+    inspectorButtonSection: els.inspectorButtonSection,
+    inspectorAction: els.inspectorAction,
+    inspectorFullLogo: els.inspectorFullLogo,
+    inspectorRemove: els.inspectorRemove,
+    movePrev: els.editorMovePrev,
+    moveNext: els.editorMoveNext,
+    pageDrops: els.editorPageDrops,
+    grid: els.grid,
+    tabs: els.tabs,
+    getSnapshot: snapshot,
+    getCurrentPage: () => pageFor(snapshot()),
+    setCurrentPageId(pageId) {
+      currentPageId = pageId;
+      writePageId(pageId);
+      render();
+      editorUI?.refresh?.();
+    },
+    enqueueEdit: (ops) => editQueue.enqueue(ops),
+    onModeChange(editing) {
+      if (editing) {
+        settingsUI?.close?.();
+        settleConfirm(false);
+      }
+      render();
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(() => refreshGridLayout());
+      }
+    },
+    onSelectChange(nextSelectedId) {
+      for (const [id, tile] of tiles.entries()) {
+        tile?.classList?.toggle?.("tile-selected", id === nextSelectedId);
+      }
+    },
+    createIcon,
   });
   if (stopGridObserver) stopGridObserver();
   if (els.grid) {

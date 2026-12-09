@@ -1,6 +1,8 @@
 /* Rendering for the generic widget state views. */
 
-const KNOWN_VIEWS = new Set(["text", "gauge", "slider", "buttons", "bars", "error"]);
+import { createIcon } from "./icons.js";
+
+const KNOWN_VIEWS = new Set(["text", "gauge", "slider", "buttons", "bars", "graph", "error"]);
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -83,19 +85,38 @@ function renderText(tile, component, state) {
 }
 
 function renderGauge(tile, component, state) {
+  tile.classList.add("widget-gauge-tile");
   const label = asText(state.label, asText(component.label));
   const value = clamp(asNumber(state.value), 0, 100);
-  if (label) tile.append(element("span", "widget-label", label));
+  const display = asText(state.display, `${Math.round(value)}%`);
+  const iconName = asText(state.icon);
 
-  const track = element("div", "gauge-track");
-  track.setAttribute("role", "progressbar");
-  track.setAttribute("aria-valuemin", "0");
-  track.setAttribute("aria-valuemax", "100");
-  track.setAttribute("aria-valuenow", String(Math.round(value)));
-  const fill = element("div", "gauge-fill");
-  fill.style.width = `${value}%`;
-  track.append(fill);
-  tile.append(track, element("span", "widget-value gauge-value", `${Math.round(value)}%`));
+  let fillEl = tile.querySelector?.(".gauge-wave-fill") || null;
+  let labelEl = tile.querySelector?.(".gauge-label") || null;
+  let valueEl = tile.querySelector?.(".gauge-value") || null;
+
+  if (!fillEl || !valueEl) {
+    tile.replaceChildren();
+    fillEl = element("div", "gauge-wave-fill");
+    fillEl.append(buildWaveSvg());
+
+    const header = element("div", "gauge-header");
+    if (iconName) {
+      const icon = createIcon(iconName);
+      icon.classList?.add("gauge-icon");
+      header.append(icon);
+    }
+    labelEl = element("span", "gauge-label", label);
+    header.append(labelEl);
+
+    valueEl = element("span", "gauge-value", display);
+    tile.append(fillEl, header, valueEl);
+  }
+
+  fillEl.style.height = `${value}%`;
+  if (labelEl) labelEl.textContent = label;
+  valueEl.textContent = display;
+  tile.classList.toggle("gauge-high", value >= 22);
 }
 
 function buildWaveSvg() {
@@ -257,6 +278,66 @@ function renderBars(tile, component, state) {
   }
 }
 
+function renderGraph(tile, component, state) {
+  tile.classList.add("widget-graph-tile");
+  const label = asText(state.label, asText(component.label));
+  const value = asText(state.value, "\u2014");
+  const min = asNumber(state.min, 0);
+  const max = asNumber(state.max, 100);
+  const span = max - min || 1;
+  const rawHistory = Array.isArray(state.history) ? state.history : [];
+
+  let valueEl = tile.querySelector?.(".graph-value") || null;
+  let labelEl = tile.querySelector?.(".graph-label") || null;
+  let areaEl = tile.querySelector?.(".graph-area") || null;
+  let lineEl = tile.querySelector?.(".graph-line") || null;
+
+  if (!valueEl || !areaEl || !lineEl) {
+    tile.replaceChildren();
+    const header = element("div", "graph-header");
+    valueEl = element("span", "graph-value", value);
+    labelEl = element("span", "graph-label", label);
+    header.append(valueEl, labelEl);
+
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 200 60");
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("aria-hidden", "true");
+    svg.classList?.add("graph-svg");
+
+    areaEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    areaEl.classList?.add("graph-area");
+    lineEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    lineEl.classList?.add("graph-line");
+    svg.append(areaEl, lineEl);
+
+    tile.append(header, svg);
+  }
+
+  valueEl.textContent = value;
+  if (labelEl) labelEl.textContent = label;
+
+  const points = rawHistory.length >= 2 ? rawHistory : [min, min];
+  const lastIdx = points.length - 1;
+  const coords = points.map((pt, idx) => {
+    const x = (idx / lastIdx) * 200;
+    const norm = clamp((asNumber(pt, min) - min) / span, 0, 1);
+    const y = 56 - norm * 50;
+    return { x, y };
+  });
+  let lineD = `M${coords[0].x.toFixed(1)},${coords[0].y.toFixed(1)}`;
+  for (let i = 1; i < coords.length - 1; i += 1) {
+    const midX = (coords[i].x + coords[i + 1].x) / 2;
+    const midY = (coords[i].y + coords[i + 1].y) / 2;
+    lineD += ` Q${coords[i].x.toFixed(1)},${coords[i].y.toFixed(1)} ${midX.toFixed(1)},${midY.toFixed(1)}`;
+  }
+  const last = coords[coords.length - 1];
+  lineD += ` T${last.x.toFixed(1)},${last.y.toFixed(1)}`;
+  const areaD = `${lineD} L200,60 L0,60 Z`;
+  lineEl.setAttribute("d", lineD);
+  areaEl.setAttribute("d", areaD);
+}
+
 function renderError(tile, component, state) {
   const label = asText(state.label, asText(component.label));
   if (label) tile.append(element("span", "widget-label", label));
@@ -290,9 +371,27 @@ export function renderWidget(tile, component, state, options = {}) {
     return;
   }
 
+  if (view === "gauge" && tile.classList?.contains("widget-gauge-tile")) {
+    try {
+      renderGauge(tile, component, state);
+      return;
+    } catch (error) {
+      console.error("widget render failed", error);
+    }
+  }
+
   if (view === "bars" && tile.classList?.contains("widget-cava-tile")) {
     try {
       renderBars(tile, component, state);
+      return;
+    } catch (error) {
+      console.error("widget render failed", error);
+    }
+  }
+
+  if (view === "graph" && tile.classList?.contains("widget-graph-tile")) {
+    try {
+      renderGraph(tile, component, state);
       return;
     } catch (error) {
       console.error("widget render failed", error);
@@ -304,8 +403,11 @@ export function renderWidget(tile, component, state, options = {}) {
     "widget-unsupported",
     "widget-error",
     "widget-clock",
+    "widget-gauge-tile",
+    "gauge-high",
     "widget-slider-tile",
-    "widget-cava-tile"
+    "widget-cava-tile",
+    "widget-graph-tile"
   );
   try {
     if (view === "text") renderText(tile, component, state);
@@ -313,6 +415,7 @@ export function renderWidget(tile, component, state, options = {}) {
     else if (view === "slider") renderSlider(tile, component, state, onInput);
     else if (view === "buttons") renderButtons(tile, component, state, onInput);
     else if (view === "bars") renderBars(tile, component, state);
+    else if (view === "graph") renderGraph(tile, component, state);
     else if (view === "error") renderError(tile, component, state);
   } catch (error) {
     console.error("widget render failed", error);

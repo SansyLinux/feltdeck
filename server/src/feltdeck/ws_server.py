@@ -108,6 +108,16 @@ class FeltdeckServer:
         self.pairing.generate()
         self.pairing.print_fresh_code()
 
+    async def revoke_device(self, device_id: str) -> None:
+        if self.store is not None:
+            self.store.revoke_device(device_id)
+        for client in list(self._clients):
+            if client.device_id == device_id:
+                try:
+                    await client.websocket.close(4001, "device revoked")
+                except Exception:  # pragma: no cover - best effort
+                    pass
+
     # --- connection handling ---------------------------------------------------------
 
     async def _handle(self, websocket: ServerConnection) -> None:
@@ -366,7 +376,7 @@ class FeltdeckServer:
     async def _widget_loop(self, widget_id: str, widget: Widget) -> None:
         try:
             while self._subscribers.get(widget_id):
-                await asyncio.sleep(max(0.05, float(widget.interval)))
+                await asyncio.sleep(max(0.015, float(widget.interval)))
                 if not self._subscribers.get(widget_id):
                     return
                 try:

@@ -50,16 +50,86 @@ def seed_layout(actions: dict[str, ActionConfig]) -> list[Page]:
                 action=action.id,
             )
         )
-    components.append(
-        Component(
-            id="cava",
-            kind="widget",
-            widget="cava",
-            label="Audio",
-            size=Size(w=4, h=1),
-        )
+    components.extend(
+        [
+            Component(
+                id="home-cpu",
+                kind="widget",
+                widget="cpu",
+                label="CPU",
+                size=Size(w=1, h=1),
+            ),
+            Component(
+                id="home-ram",
+                kind="widget",
+                widget="ram",
+                label="RAM",
+                size=Size(w=1, h=1),
+            ),
+            Component(
+                id="home-temp",
+                kind="widget",
+                widget="temp",
+                label="Temp",
+                size=Size(w=1, h=1),
+            ),
+            Component(
+                id="cava",
+                kind="widget",
+                widget="cava",
+                label="Audio",
+                size=Size(w=4, h=1),
+            ),
+        ]
     )
-    return [Page(id="home", name="Home", components=components)]
+    system_components: list[Component] = [
+        Component(
+            id="cpu",
+            kind="widget",
+            widget="cpu",
+            label="🖥️ CPU",
+            size=Size(w=1, h=1),
+        ),
+        Component(
+            id="cpu-graph",
+            kind="widget",
+            widget="cpu_graph",
+            label="🖥️ CPU",
+            size=Size(w=2, h=1),
+        ),
+        Component(
+            id="ram",
+            kind="widget",
+            widget="ram",
+            label="💾 RAM",
+            size=Size(w=1, h=1),
+        ),
+        Component(
+            id="ram-graph",
+            kind="widget",
+            widget="ram_graph",
+            label="💾 RAM",
+            size=Size(w=2, h=1),
+        ),
+        Component(
+            id="temp",
+            kind="widget",
+            widget="temp",
+            label="🌡️ Temp",
+            size=Size(w=1, h=1),
+        ),
+        Component(
+            id="temp-graph",
+            kind="widget",
+            widget="temp_graph",
+            label="🌡️ Temp",
+            size=Size(w=2, h=1),
+        ),
+    ]
+    return [
+        Page(id="home", name="Home", components=components),
+        Page(id="system", name="System", components=system_components),
+    ]
 
 
 def apply_edit(pages: list[Page], ops: list[EditOp]) -> list[Page]:

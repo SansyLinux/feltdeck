@@ -173,19 +173,35 @@ function computeAvailableGridHeight(container) {
       : 0) ||
     640;
   const gridTop =
-    typeof container.getBoundingClientRect === "function"
+    typeof container?.getBoundingClientRect === "function"
       ? container.getBoundingClientRect().top
       : 0;
   const hasComputedStyle = typeof getComputedStyle === "function";
+  const gridBottom = hasComputedStyle
+    ? parseFloat(getComputedStyle(container).paddingBottom) || 0
+    : 0;
+
+  const frame = container?.closest?.(".preview-frame");
+  const appEl = container?.closest?.("#app");
+  if (
+    appEl?.classList?.contains?.("is-editing") &&
+    typeof frame?.getBoundingClientRect === "function"
+  ) {
+    const frameRect = frame.getBoundingClientRect();
+    if (frameRect && Number.isFinite(frameRect.bottom) && frameRect.bottom > 0) {
+      const frameBottom = hasComputedStyle
+        ? parseFloat(getComputedStyle(frame).paddingBottom) || 0
+        : 0;
+      return Math.max(MIN_AVAIL_HEIGHT, frameRect.bottom - frameBottom - gridTop - gridBottom);
+    }
+  }
+
   const bodyBottom =
     typeof document !== "undefined" && document.body
       ? hasComputedStyle
         ? parseFloat(getComputedStyle(document.body).paddingBottom) || 0
         : 0
       : 16;
-  const gridBottom = hasComputedStyle
-    ? parseFloat(getComputedStyle(container).paddingBottom) || 0
-    : 0;
   const bottomReserve = bodyBottom + gridBottom;
   return Math.max(MIN_AVAIL_HEIGHT, viewportH - gridTop - bottomReserve);
 }
@@ -218,16 +234,20 @@ export function layoutGrid(container, components, metrics) {
   container.style.gridTemplateColumns = `repeat(${layout.cols}, minmax(0, 1fr))`;
   container.style.gridAutoRows = "minmax(var(--grid-row-h), auto)";
 
-  const hasCava = list.some((component) => component && component.widget === "cava");
+  const lastComp = list.length > 0 ? list[list.length - 1] : null;
+  const lastSpan = lastComp ? componentSpan(lastComp) : null;
+  const hasCava = Boolean(
+    lastComp && lastComp.widget === "cava" && lastSpan && lastSpan.w >= 4
+  );
   let cavaRow = null;
   let cavaMinHeight = 0;
   if (hasCava) {
-    const aboveSpans = list
-      .filter((component) => component && component.widget !== "cava")
-      .map((component) => componentSpan(component));
+    const aboveSpans = list.slice(0, -1).map((component) => componentSpan(component));
     const abovePack = simulateDensePack(aboveSpans, layout.cols);
-    const volComp = list.find((component) => component && component.widget === "volume");
-    const volRows = volComp ? componentSpan(volComp).h : 0;
+    const volComp = list.length > 1 && list[1]?.widget === "volume" ? list[1] : null;
+    const volSpan = volComp ? componentSpan(volComp) : null;
+    const volRows =
+      volSpan && volSpan.w === 1 && volSpan.h === 2 && layout.cols >= 2 ? volSpan.h : 0;
     const rowsAbove = Math.max(abovePack.rows, volRows);
     const usedAboveH = rowsAbove * layout.cellH + Math.max(0, rowsAbove - 1) * gap;
     const remainingH = height - usedAboveH - gap;
@@ -246,11 +266,21 @@ export function layoutGrid(container, components, metrics) {
     const fallbackSpan = i < list.length ? componentSpan(list[i]) : { w: 1, h: 1 };
     const spanW = Number.isInteger(rawW) ? Math.min(6, Math.max(1, rawW)) : fallbackSpan.w;
     const spanH = Number.isInteger(rawH) ? Math.min(6, Math.max(1, rawH)) : fallbackSpan.h;
-    if (tile.dataset?.widgetId === "volume" && layout.cols >= 2) {
+    const isPinnedVolume =
+      tile.dataset?.widgetId === "volume" &&
+      i === 1 &&
+      spanW === 1 &&
+      spanH === 2 &&
+      layout.cols >= 2;
+    const isPinnedCava =
+      tile.dataset?.widgetId === "cava" &&
+      i === list.length - 1 &&
+      spanW >= 4;
+    if (isPinnedVolume) {
       tile.style.gridColumn = `${layout.cols} / span 1`;
       tile.style.gridRow = `1 / span ${spanH}`;
       tile.style.minHeight = "";
-    } else if (tile.dataset?.widgetId === "cava") {
+    } else if (isPinnedCava) {
       tile.style.gridColumn = "1 / -1";
       tile.style.gridRow = cavaRow ? `${cavaRow} / span ${spanH}` : `span ${spanH}`;
       tile.style.minHeight = cavaMinHeight > 0 ? `${cavaMinHeight}px` : "";
@@ -313,11 +343,13 @@ export function observeGridLayout(container, getComponents) {
       0;
     const components = readComponents();
     const signature = componentSignature(components);
-    const key = `${width}|${viewportHeight}|${signature}`;
+    const appEl = container?.closest?.("#app");
+    const isEditing = appEl?.classList?.contains?.("is-editing") ? 1 : 0;
+    const key = `${width}|${viewportHeight}|${isEditing}|${signature}`;
     if (key === lastKey) return;
     layoutGrid(container, components);
     const settledWidth = container.clientWidth > 0 ? container.clientWidth : width;
-    lastKey = `${settledWidth}|${viewportHeight}|${signature}`;
+    lastKey = `${settledWidth}|${viewportHeight}|${isEditing}|${signature}`;
   };
 
   const schedule = () => {
@@ -378,20 +410,36 @@ function createButtonTile(component, handlers) {
   button.type = "button";
   button.className = "tile tile-button";
   button.dataset.componentId = component.id;
+  button.dataset.kind = typeof component.kind === "string" ? component.kind : "button";
   applySpan(button, component);
+
+  const labelText =
+    typeof component.label === "string" && component.label
+      ? component.label
+      : component.action || "";
+  button.setAttribute("aria-label", labelText);
+
+  if (component.config && component.config.fullLogo === true) {
+    button.classList.add("tile-button--full-logo");
+    button.dataset.fullLogo = "true";
+  }
+  if (handlers?.editorMode && handlers.selectedId === component.id) {
+    button.classList.add("tile-selected");
+  }
 
   button.append(createIcon(component.icon, component));
   const label = document.createElement("span");
   label.className = "tile-label";
-  label.textContent =
-    typeof component.label === "string" && component.label
-      ? component.label
-      : component.action || "";
+  label.textContent = labelText;
   button.append(label);
 
   let pressed = false;
   button.addEventListener("pointerdown", (event) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (handlers?.editorMode) {
+      handlers.onTilePointerDown?.(event, component, button);
+      return;
+    }
     pressed = true;
     button.classList.add("pressed");
     try {
@@ -409,7 +457,19 @@ function createButtonTile(component, handlers) {
   };
 
   button.addEventListener("pointerup", () => {
+    if (handlers?.editorMode) {
+      release();
+      return;
+    }
     if (release()) handlers?.onPress?.(component, button);
+  });
+  button.addEventListener("click", (event) => {
+    if (!handlers?.editorMode) return;
+    if (button._suppressEditorClick) {
+      button._suppressEditorClick = false;
+      return;
+    }
+    handlers.onSelect?.(component.id, component, button, event);
   });
   button.addEventListener("pointercancel", release);
   button.addEventListener("lostpointercapture", release);
@@ -422,12 +482,29 @@ function createWidgetTile(component, handlers) {
   const tile = document.createElement("div");
   tile.className = "tile tile-widget";
   tile.dataset.componentId = component.id;
+  tile.dataset.kind = typeof component.kind === "string" ? component.kind : "widget";
   applySpan(tile, component);
   const widgetId = typeof component.widget === "string" ? component.widget : "";
   tile.dataset.widgetId = widgetId;
+  if (handlers?.editorMode && handlers.selectedId === component.id) {
+    tile.classList.add("tile-selected");
+  }
   renderWidget(tile, component, handlers?.getWidgetState?.(widgetId), {
     supported: handlers?.isWidgetSupported ? handlers.isWidgetSupported(widgetId) : true,
     onInput: handlers?.onWidgetInput,
+  });
+  tile.addEventListener("pointerdown", (event) => {
+    if (!handlers?.editorMode) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    handlers.onTilePointerDown?.(event, component, tile);
+  });
+  tile.addEventListener("click", (event) => {
+    if (!handlers?.editorMode) return;
+    if (tile._suppressEditorClick) {
+      tile._suppressEditorClick = false;
+      return;
+    }
+    handlers.onSelect?.(component.id, component, tile, event);
   });
   return tile;
 }
