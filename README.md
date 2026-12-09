@@ -2,8 +2,8 @@
   <img src="web/icons/feltdeck.svg" width="96" height="96" alt="Feltdeck logo" />
 </p>
 
-#Feltdeck 1.0
-#Feltdeck is a minimal open source web streamdeck for Linux 
+###Feltdeck 1.0
+###Feltdeck is a minimal open source web streamdeck for Linux 
 Its currently written in Python and uses websocket to transfer the data packets like the buttons and volume to get to the localy hosted server.
 Im planning to rewrite the server codebase in rust to have the least ram usage
 ## The project is developed almost Daily If you have suggestions send an email! the email adress is [EMAIL_ADDRESS]
