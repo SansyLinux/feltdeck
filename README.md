@@ -48,9 +48,9 @@ pair automatically. Pressing the "n" key generates a fresh code. Stop with "q", 
 
 First run creates:
 
-- `~/.config/feltdeck/config.toml` (host, port, scheme, actions, web_port, web_dir)
-- `~/.local/share/feltdeck/feltdeck.db` (layout + paired devices)
-- `~/.local/share/feltdeck/icons/` (created, currently unused)
+- `/home/USER/.config/feltdeck/config.toml` (host, port, scheme, actions, web_port, web_dir)
+- `/home/USER/.local/share/feltdeck/feltdeck.db` (layout + paired devices)
+- `/home/USER/.local/share/feltdeck/icons/` (created, currently unused)
 
 Override with `FELTDECK_CONFIG_DIR` and `FELTDECK_DATA_DIR`. Action commands are only
 read from `config.toml`; clients can request an action id but never send argv.
@@ -79,3 +79,9 @@ Regenerate the shared JSON schemas after model changes:
 cd server
 uv run python -m feltdeck.export_schema
 ```
+## Q&A
+Q:How does it get the icons for the apps?
+A:The webui send a applications get request to the server and the server fetches the apps from the system automatically because the server runs from the terminal
+
+Q:Is there any telemetry?
+A:No , there's no telemetry anywhere , the 'install.sh' and feltdeck run fully local that's why you need to launch the server from the terminal
