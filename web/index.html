@@ -83,6 +83,27 @@
         <div id="editor-stage" class="editor-stage">
           <div class="preview-frame">
             <nav id="tabs" class="tabs" aria-label="Pages" hidden></nav>
+            <div id="empty-state" class="empty-state" hidden>
+              <svg class="empty-arrow" viewBox="0 0 120 84" aria-hidden="true">
+                <path
+                  d="M16 70 C 44 62, 76 44, 102 14"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="4"
+                  stroke-linecap="round"
+                  stroke-dasharray="6 6"
+                />
+                <path
+                  d="M84 14 L 104 12 L 102 32"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <p class="empty-text">No widgets yet. Add them by editing the page!</p>
+            </div>
             <main id="grid" class="grid" aria-live="polite"></main>
           </div>
         </div>

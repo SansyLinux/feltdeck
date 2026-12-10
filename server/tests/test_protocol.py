@@ -106,10 +106,7 @@ async def test_pair_then_hello_returns_home_snapshot(server: FeltdeckServer) -> 
     ws, snapshot = await connect_client(server)
     try:
         assert snapshot["pages"][0]["name"] == "Home"
-        clock = snapshot["pages"][0]["components"][0]
-        assert clock["kind"] == "widget"
-        assert clock["widget"] == "clock"
-        assert clock["size"] == {"w": 2, "h": 1}
+        assert snapshot["pages"][0]["components"] == []
         assert "clock" in snapshot["widgets"]
         assert {action["id"] for action in snapshot["actions"]} == {"true", "kitty"}
         for action in snapshot["actions"]:
@@ -189,7 +186,28 @@ async def test_invalid_edit_changes_nothing(server: FeltdeckServer) -> None:
     try:
         version = snapshot["version"]
         page_id = snapshot["pages"][0]["id"]
-        existing_id = snapshot["pages"][0]["components"][0]["id"]
+        if snapshot["pages"][0]["components"]:
+            existing_id = snapshot["pages"][0]["components"][0]["id"]
+        else:
+            existing_id = "seed-btn"
+            await send(
+                ws,
+                "edit",
+                {
+                    "base_version": version,
+                    "ops": [
+                        {
+                            "op": "add_component",
+                            "page_id": page_id,
+                            "component": {"id": existing_id, "kind": "button", "label": "Seed"},
+                        }
+                    ],
+                },
+                "edit-seed",
+            )
+            ok = await recv_until(ws, "edit.ok")
+            version = ok["payload"]["version"]
+        expected_count = sum(len(page.components) for page in server.pages)
         component = {"id": existing_id, "kind": "button", "label": "Duplicate"}
         await send(
             ws,
@@ -211,9 +229,7 @@ async def test_invalid_edit_changes_nothing(server: FeltdeckServer) -> None:
         assert error["id"] == "bad-1"
         assert error["payload"]["code"] == "invalid_edit"
         assert server.version == version
-        assert sum(len(page.components) for page in server.pages) == sum(
-            len(page["components"]) for page in snapshot["pages"]
-        )
+        assert sum(len(page.components) for page in server.pages) == expected_count
     finally:
         await ws.close()
 

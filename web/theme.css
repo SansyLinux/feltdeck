@@ -548,6 +548,52 @@ select {
   padding-bottom: 0;
 }
 
+.empty-state {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 48px 24px 24px;
+  text-align: center;
+  color: var(--md-on-surface-variant);
+}
+
+#app.is-editing .empty-state {
+  display: none !important;
+}
+
+.empty-arrow {
+  position: fixed;
+  top: calc(var(--safe-top) + 54px);
+  right: calc(var(--safe-right) + var(--page-padding) + 46px);
+  width: clamp(76px, 18vw, 124px);
+  height: auto;
+  color: var(--tile-accent);
+  pointer-events: none;
+  animation: empty-arrow-nudge 1.8s ease-in-out infinite;
+}
+
+@keyframes empty-arrow-nudge {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(4px, -4px);
+  }
+}
+
+.empty-text {
+  margin: 0;
+  max-width: 28ch;
+  font-size: clamp(1rem, 2.4vmin, 1.25rem);
+  font-weight: var(--font-weight-medium);
+  line-height: 1.4;
+  color: var(--md-on-surface-variant);
+}
+
 .tile {
   position: relative;
   width: 100%;

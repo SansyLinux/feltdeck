@@ -33,6 +33,7 @@ const els = {
   app: document.getElementById("app"),
   pairing: document.getElementById("pairing"),
   grid: document.getElementById("grid"),
+  emptyState: document.getElementById("empty-state"),
   tabs: document.getElementById("tabs"),
   status: document.getElementById("status"),
   toast: document.getElementById("toast"),
@@ -465,7 +466,12 @@ function render() {
   if (!page) {
     els.grid.replaceChildren();
     tiles = new Map();
+    if (els.emptyState) els.emptyState.hidden = true;
     return;
+  }
+  const hasComponents = Array.isArray(page.components) && page.components.length > 0;
+  if (els.emptyState) {
+    els.emptyState.hidden = hasComponents;
   }
   tiles = renderPage(els.grid, page, componentHandlers);
   refreshGridLayout();

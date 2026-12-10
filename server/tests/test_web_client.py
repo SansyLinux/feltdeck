@@ -690,6 +690,31 @@ argv = ["touch", "{marker_file}"]
     ws_server = FeltdeckServer(config)
     await ws_server.start(announce=False)
 
+    from feltdeck.models import Component, Page, Size
+
+    ws_server.pages = [
+        Page(
+            id="home",
+            name="Home",
+            components=[
+                Component(id="clock", kind="widget", widget="clock", label="Clock", size=Size(w=2, h=1)),
+                Component(id="action-kitty", kind="button", label="Kitty", icon="material:terminal", size=Size(w=1, h=1), action="kitty"),
+                Component(id="action-firefox", kind="button", label="Firefox", icon="material:web", size=Size(w=1, h=1), action="firefox"),
+            ],
+        ),
+        Page(
+            id="system",
+            name="System",
+            components=[
+                Component(id="cpu", kind="widget", widget="cpu", label="CPU", size=Size(w=1, h=1)),
+                Component(id="temp-graph", kind="widget", widget="temp_graph", label="Temp", size=Size(w=2, h=1)),
+            ],
+        ),
+    ]
+    ws_server.version = 2
+    assert ws_server.store is not None
+    ws_server.store.save_layout(ws_server.version, ws_server.pages)
+
     web_server = WebServer("127.0.0.1", 0, WEB_DIR)
     web_server.start()
 
