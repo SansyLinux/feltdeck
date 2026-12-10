@@ -19,16 +19,11 @@ Requires Python >= 3.11 (and optionally [uv](https://docs.astral.sh/uv/); falls 
 Quick install (sets up `server/.venv`, installs the `feltdeck` command to `~/.local/bin/feltdeck`, and adds `~/.local/bin` to `PATH`):
 
 ```sh
+git clone https://github.com/SansyLinux/feltdeck.git
+cd ./feltdeck
 ./install.sh
 ```
-
-Or manually:
-
-```sh
-cd server
-uv sync
-```
-
+and you're done with the installation!
 ## Run
 
 From a graphical session (open a new terminal after running `./install.sh`):
